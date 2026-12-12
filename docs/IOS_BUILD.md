@@ -54,9 +54,9 @@ El verificador abre los archivos en su ubicación original y no crea copias. Los
 
 ## Instalación del IPA de diagnóstico
 
-La primera ejecución exitosa de CI produjo el [IPA de diagnóstico 0.0.1-alpha](https://github.com/mateo34x/pes2018-recomp/actions/runs/48918433304/artifacts/16592132911).
+En Safari con sesión de GitHub, abre la última ejecución correcta de `ios-development`. Descarga el ZIP de **Artifacts** y tócalo en Archivos para extraer `PES2018-iOS-0.0.2-alpha-unsigned.ipa`. [Compilaciones ARM64](https://github.com/mateo34x/pes2018-recomp/actions/workflows/ios.yml?query=branch%3Aios-development)
 
 - **SideStore.** Guarda el IPA en Archivos. Completa la configuración oficial de SideStore, activa la conexión local que indique esa versión y selecciona el IPA con **My Apps → +**. SideStore lo firma con el certificado personal y gestiona su renovación. [SideStore](https://sidestore.io/)
-- **LiveContainer.** Instala la versión oficial compatible con el iOS del dispositivo. Desde LiveContainer, pulsa **+**, selecciona el IPA y abre la app desde la lista. La ruta de firma y las restricciones de lanzamiento dependen de la versión de LiveContainer e iOS. Empieza por SideStore para medir el comportamiento nativo y compara LiveContainer después. [LiveContainer](https://livecontainer.github.io/docs/installation)
+- **LiveContainer.** Si ya está instalado, pulsa **+** en LiveContainer, selecciona el IPA y abre la app desde la lista. La ruta de firma y las restricciones de lanzamiento dependen de la versión de LiveContainer e iOS. [LiveContainer](https://livecontainer.github.io/docs/installation)
 
-Todavía no se ha probado ninguna instalación en el iPhone 14 ni en la versión de iOS solicitada.
+El registro aportado del iPhone 14 corresponde a la compilación #13. Se comprobó MoltenVK y el dispatcher de diagnóstico. Las pruebas nuevas de PowerPC recompilado, Xenos y mandos se ejecutan con la versión 0.0.2-alpha. [Secuencia de comprobación](IOS_TESTING.md)

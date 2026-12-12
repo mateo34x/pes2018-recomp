@@ -29,4 +29,11 @@ sha256sum auditar/default.xex
 4. Copia la carpeta de verificación a Archivos, abre el IPA de diagnóstico y usa **Examinar carpeta de Archivos**. Puedes introducir la huella de una copia maestra conocida. La app muestra Title ID, Media ID, versión de cabecera y versión base, y calcula el SHA-256 por bloques. Una coincidencia de huella comprueba identidad binaria frente a la referencia. Una diferencia de versión requiere un perfil propio.
 5. Elimina las copias temporales al terminar. Evita repositorios públicos, Actions públicos y registros compartidos para cualquier archivo comercial.
 
+En Open Minis con Python 3.11 o posterior también puedes usar el comprobador del checkout público con un manifiesto local que contenga únicamente `{"default.xex": "<SHA-256 de confianza>"}`. Mantén el manifiesto y `auditar` fuera del checkout público.
+
+```sh
+python3 /ruta/al/checkout/tools/ios_verify_inputs.py --xex-only \
+  /ruta/privada/archivos-privados/auditar /ruta/privada/sha256.json
+```
+
 El informe de compatibilidad debe conservar por separado la edición del disco y cada actualización. El archivo de comprobación puede contener solo XEX, registros o cachés. Una instalación necesita un inventario CPK aparte. El diagnóstico no usa esas cachés ni incorpora el ejecutable comercial.
