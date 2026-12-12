@@ -22,6 +22,8 @@ El exportador solo admite los archivos del bundle de diagnóstico. Prueba el CRC
 
 El [workflow](../.github/workflows/ios.yml) se dispara al publicar cambios de la rama o mediante **Actions → iOS ARM64 → Run workflow** una vez disponible en la rama predeterminada. También se puede usar `gh workflow run ios.yml --ref ios-development`. En **Artifacts**, descarga el archivo cuyo nombre incluye la versión y el commit, y extrae el IPA. La opción manual `build_moltenvk_from_source` sustituye el paquete oficial por una build de su commit verificado.
 
+GitHub agotó la capacidad de macOS ARM64 en la ejecución #19. El workflow usa el runner estándar `macos-26-intel` por defecto y sigue generando el IPA para `iphoneos/arm64`. Las pruebas de host se ejecutan en la arquitectura del runner. La variable de repositorio `PES_IOS_MACOS_RUNNER` permite seleccionar `macos-26` para volver a usar un host Apple Silicon. [Ejecución #19](https://github.com/mateo34x/pes2018-recomp/actions/runs/49001041010)
+
 ## Base de recompilación pública
 
 El IPA de diagnóstico lleva una prueba PowerPC original generada por XenonRecomp. [Build y resultados esperados](IOS_RECOMPILATION.md)

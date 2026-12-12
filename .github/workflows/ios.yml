@@ -22,7 +22,9 @@ permissions:
 
 jobs:
   diagnostics:
-    runs-on: macos-26
+    # Xcode cross-compiles iPhoneOS arm64 from either hosted Mac architecture.
+    # Keep a repository override for Apple Silicon host tests when available.
+    runs-on: ${{ vars.PES_IOS_MACOS_RUNNER || 'macos-26-intel' }}
     timeout-minutes: 45
     env:
       PES_IOS_MOLTENVK_MODE: ${{ inputs.build_moltenvk_from_source && 'moltenvk-source' || 'moltenvk-release' }}
@@ -47,6 +49,7 @@ jobs:
           PES_IOS_BUILD_SCOPE: app
         run: |
           set -euo pipefail
+          uname -m
           cmake --version
           ninja --version
           ./ios/build.sh "$RUNNER_TEMP/pes-ios-build" 2>&1 | tee "$RUNNER_TEMP/pes-ios-build.log"
