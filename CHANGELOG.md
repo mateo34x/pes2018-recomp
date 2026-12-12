@@ -8,4 +8,4 @@
 - Workflow macOS para construir y validar el IPA de diagnóstico sin firma de distribución.
 - Dispatcher, reloj y mapeo del invitado con pruebas de host independientes de la imagen comercial.
 - Correcciones de ARC y de lectura de alias bajo optimización, detectadas por Xcode y macOS.
-- Suite de Linux validada. Compilación Xcode, ejecución en iPhone e integración del juego pendientes.
+- IPA ARM64 construido con Xcode 26.6 y verificado por CI. Ejecución en iPhone e integración del juego pendientes.

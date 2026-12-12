@@ -46,7 +46,9 @@ python3 tools/ios_verify_inputs.py /ruta/privada/disco /ruta/privada/sha256.json
 
 El verificador abre los archivos en su ubicación original y no crea copias. Los archivos de juego, hashes privados, title updates y resultados derivados quedan fuera del runner público y sus artefactos. No hay un workflow privado de generación de código de juego en esta entrega.
 
-## Instalación cuando exista el IPA
+## Instalación del IPA de diagnóstico
+
+La primera ejecución exitosa de CI produjo el [IPA de diagnóstico 0.0.1-alpha](https://github.com/mateo34x/pes2018-recomp/actions/runs/48918433304/artifacts/16592132911).
 
 - **SideStore.** Guarda el IPA en Archivos. Completa la configuración oficial de SideStore, activa la conexión local que indique esa versión y selecciona el IPA con **My Apps → +**. SideStore lo firma con el certificado personal y gestiona su renovación. [SideStore](https://sidestore.io/)
 - **LiveContainer.** Instala la versión oficial compatible con el iOS del dispositivo. Desde LiveContainer, pulsa **+**, selecciona el IPA y abre la app desde la lista. La ruta de firma y las restricciones de lanzamiento dependen de la versión de LiveContainer e iOS. Empieza por SideStore para medir el comportamiento nativo y compara LiveContainer después. [LiveContainer](https://livecontainer.github.io/docs/installation)
