@@ -3,6 +3,11 @@
 #include "kernel/objects.h"
 #include "crash.h"
 #include "guest.h"
+#ifdef PES_IOS_REAL_GUEST
+#include "guest_memory.h"
+#include <atomic>
+#include <cstring>
+#endif
 
 #include <array>
 #include <chrono>
@@ -13,20 +18,44 @@
 // This test supplies only its memory and logging integration points.
 namespace
 {
+    #ifdef PES_IOS_REAL_GUEST
+    constexpr uint32_t Header = guest::kCachedBase + 0x10000;
+    uint32_t nextHeader = Header;
+    #else
     constexpr uint32_t Header = 64;
     alignas(16) std::array<uint8_t, 128> memory{};
+    #endif
 }
 
+#ifndef PES_IOS_REAL_GUEST
 uint8_t* guest::Base() { return memory.data(); }
+#endif
 uint32_t kernel::AllocateGuest(uint32_t size, uint32_t alignment)
 {
+#ifdef PES_IOS_REAL_GUEST
+    if (!alignment || (alignment & (alignment - 1)) || alignment > 4096 || size > 4096) return 0;
+    const uint32_t address = (nextHeader + alignment - 1) & ~(alignment - 1);
+    if (address > Header + 0x100000 - size || !guest::Commit(address, size)) return 0;
+    nextHeader = address + size;
+    std::memset(guest::Base() + address, 0, size);
+    return address;
+#else
     return size <= memory.size() - Header && Header % alignment == 0 ? Header : 0;
+#endif
 }
 void kernel::ReportWaits() {}
 const char* crash::CurrentThreadName() { return "kernel test"; }
 
+#ifdef PES_IOS_REAL_GUEST
+int pes_ios_dispatcher_probe(const char* directory)
+#else
 int main()
+#endif
 {
+#ifdef PES_IOS_REAL_GUEST
+    if (!guest::Base() && !guest::Initialise({guest::kCachedBase + 0x2000000, 0x4000, 0x4000}, directory)) return 11;
+#else
+#endif
     using namespace std::chrono;
     using namespace kernel;
 
@@ -44,10 +73,23 @@ int main()
     if (Wait(pair, 2, true, &Poll) != X_STATUS_SUCCESS || event->signalled || semaphore.count) return 4;
 
     const uint32_t handle = InsertHandle(event);
-    if (HeaderOf(event) != Header || ObjectAtAs<Event>(Header) != event ||
+    if (!HeaderOf(event) || ObjectAtAs<Event>(event->guestHeader) != event ||
         LookupHandleAs<Event>(handle) != event || !CloseHandle(handle) || LookupHandle(handle))
         return 5;
 
+#ifdef PES_IOS_REAL_GUEST
+    const uint32_t offset = event->guestHeader - guest::kCachedBase;
+    volatile uint8_t* physical = guest::Base() + guest::kPhysicalBase + offset;
+    event->Set();
+    if (physical[4] != 0 || physical[5] != 0 || physical[6] != 0 || physical[7] != 1) return 12;
+    event->Reset();
+    if (physical[7] != 0) return 13;
+    std::atomic<uint32_t> counter{0};
+    std::thread worker([&] { for (int i = 0; i < 1000; ++i) counter.fetch_add(1); });
+    for (int i = 0; i < 1000; ++i) counter.fetch_add(1);
+    worker.join();
+    if (counter.load() != 2000) return 14;
+#endif
     auto timer = std::make_shared<Timer>();
     Dispatcher* waits[]{timer.get()};
     constexpr int64_t WaitOneSecond = -10'000'000;
