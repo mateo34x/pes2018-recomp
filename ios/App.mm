@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #import <AVFoundation/AVFoundation.h>
-#import <GameController/GameController.h>
 #import <QuartzCore/CAMetalLayer.h>
 #import <UIKit/UIKit.h>
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 
 #include "FileInspection.h"
+#include "InputView.h"
 #include "ios/host_memory.h"
 #include "ios/triangle.h"
 #include "guest_memory.h"
@@ -95,6 +95,7 @@ namespace
 
 @implementation DiagnosticController {
     TriangleView* _surface;
+    InputView* _pad;
     UILabel* _graphics;
     UILabel* _input;
     UILabel* _storage;
@@ -138,6 +139,7 @@ namespace
                _hardware.text, platform::IsMainThread() ? @"principal" : @"secundario", ios_host::AddressSpace::PageSize()]];
 
     UIScrollView* scroll = [UIScrollView new];
+    scroll.delaysContentTouches = NO;
     scroll.translatesAutoresizingMaskIntoConstraints = NO;
     [self.view addSubview:scroll];
     UILayoutGuide* safe = self.view.safeAreaLayoutGuide;
@@ -178,7 +180,11 @@ namespace
     [cap addTarget:self action:@selector(changeFPS:) forControlEvents:UIControlEventValueChanged];
     [panel addArrangedSubview:cap];
     [panel addArrangedSubview:Label(@"Controles y audio", UIFontTextStyleTitle2)];
-    _input = Label(@"Toca el triángulo con varios dedos o conecta un mando.");
+    _pad = [[InputView alloc] initWithFrame:CGRectZero];
+    __weak DiagnosticController* weakSelf = self;
+    _pad.changed = ^{ [weakSelf publishControls]; };
+    [panel addArrangedSubview:_pad];
+    _input = Label(@"Prueba el joystick y los botones o conecta un mando.");
     [panel addArrangedSubview:_input];
     [panel addArrangedSubview:Button(@"Reproducir tono", self, @selector(testAudio))];
     [panel addArrangedSubview:Label(@"Archivos del juego", UIFontTextStyleTitle2)];
@@ -235,6 +241,8 @@ namespace
     if (!_clock) return;
     [_clock invalidate];
     _clock = nil;
+    [_pad releaseControls];
+    ios_host::input::Publish({});
     try { if (_renderer) _renderer->Suspend(); }
     catch (const std::exception& error) { [self graphicsError:@(error.what())]; }
     [self stopAudio];
@@ -338,13 +346,23 @@ namespace
         }
         catch (const std::exception& error) { [self graphicsError:@(error.what())]; }
     }
-    GCExtendedGamepad* pad = GCController.controllers.firstObject.extendedGamepad;
-    NSString* input = pad ?
-        [NSString stringWithFormat:@"Mando · eje %.2f, %.2f · A %@",
-         pad.leftThumbstick.xAxis.value, pad.leftThumbstick.yAxis.value, pad.buttonA.pressed ? @"sí" : @"no"] :
-        @"Sin mando";
-    NSString* status = [NSString stringWithFormat:@"Toques simultáneos: %lu · %@",
-                        (unsigned long)_surface.touchCount, input];
+    [self publishControls];
+}
+
+- (void)publishControls
+{
+    if (!_clock) return;
+    auto pads = ReadGameControllers();
+    const bool external = pads[0].connected;
+    pads[0] = ios_host::input::MergeTouch(pads[0], [_pad touchPad]);
+    ios_host::input::Publish(pads);
+    xinput::State guest{};
+    ios_host::input::Read(0, guest);
+    const auto& pad = guest.gamepad;
+    NSString* status = [NSString stringWithFormat:@"%@ · Toques en el triángulo: %lu\nEje: %d, %d · Botones: %04X · LT/RT: %u/%u",
+        external ? @"Mando conectado" : @"Controles táctiles", (unsigned long)_surface.touchCount,
+        int(int16_t(uint16_t(pad.thumbLX))), int(int16_t(uint16_t(pad.thumbLY))),
+        unsigned(pad.buttons), unsigned(pad.leftTrigger), unsigned(pad.rightTrigger)];
     if (![_input.text isEqualToString:status]) _input.text = status;
 }
 

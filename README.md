@@ -1,13 +1,14 @@
 # PES 2018 Android (Xbox 360 → ARM64 recompilation)
 
-## PES2018-iOS · 0.0.1-alpha
+## PES2018-iOS · 0.0.2-alpha
 
-La rama `ios-development` contiene un prototipo de diagnóstico nativo para iPhoneOS ARM64. Incluye una prueba de triángulo con MoltenVK, servicios Darwin, inspección local de archivos y un workflow macOS para preparar el IPA. El arranque del juego y la compatibilidad en iPhone quedan pendientes.
+La rama `ios-development` contiene el diagnóstico nativo para iPhoneOS ARM64. Ejecuta una imagen PowerPC original traducida por XenonRecomp e incluye un triángulo MoltenVK con un fragmento Xenos original, servicios Darwin, controles y verificación local de archivos. GitHub Actions compila y verifica el IPA. El arranque del juego sigue pendiente.
 
 - [Auditoría del port](docs/IOS_PORT_AUDIT.md)
 - [Build, insumos privados e instalación](docs/IOS_BUILD.md)
 - [Pruebas y criterios en iPhone](docs/IOS_TESTING.md)
 - [Estado del desarrollo](docs/IOS_PROGRESS.md)
+- [Compilaciones de iPhoneOS ARM64](https://github.com/mateo34x/pes2018-recomp/actions/workflows/ios.yml?query=branch%3Aios-development)
 - [Cambios por versión](CHANGELOG.md)
 
 ## Proyecto upstream para Android

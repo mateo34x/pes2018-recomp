@@ -4,9 +4,9 @@ Rama `ios-development` en `mateo34x/pes2018-recomp`, basada en `821bd80db1f0f71b
 
 | Etapa | Estado |
 |---|---|
-| A · App ARM64 | IPA Release construido con Xcode 26.6 y SDK iPhoneOS 26.5, ARM64 y mínimo iOS 16.0. [Artefacto de CI](https://github.com/mateo34x/pes2018-recomp/actions/runs/48918433304/artifacts/16592132911). |
+| A · App ARM64 | IPA Release ARM64, mínimo iOS 16.0. CI de 0.0.2-alpha compila las fuentes PowerPC traducidas y valida el Mach-O. [Compilaciones de la rama](https://github.com/mateo34x/pes2018-recomp/actions/workflows/ios.yml?query=branch%3Aios-development). |
 | B · Triángulo | C++ revisado con el header de MoltenVK y GLSL compilado a SPIR-V. MoltenVK enlazado estáticamente en el IPA. Presentación física de diagnóstico a 59.9 FPS en el build #13, según el registro aportado. |
-| C · Servicios | UIKit, GameController, audio de prueba, lectura de archivos, registro exportable y memoria de diagnóstico implementados en fuente. Validación en iPhone pendiente. |
+| C · Servicios | UIKit, multitouch y GameController publican el estado de entrada que consume el import XAM para iOS. Se verifican por separado la conversión PCM 5.1, audio de diagnóstico, inspección de archivos, registro y memoria. Los controles y el fragmento Xenos nuevos requieren validación física. |
 | D · Runtime | Adaptadas primitivas Darwin, banco de memoria y negociación Vulkan compartida. El subsistema de memoria y el dispatcher se pueden compilar sin cabeceras de código generado. El runtime íntegro sigue pendiente de enlace. La telemetría Darwin obtiene la memoria de Mach y el margen del proceso en iOS. |
 | E · Kernel | Las pruebas de host cubren eventos, semáforos, mutex, temporizadores, pilas pthread y el mapeo real de invitado. La protección, los alias y el dispatcher se verificaron físicamente en el build #13, según el registro aportado. El kernel completo sigue pendiente. |
 | F · Imagen de invitado | La prueba original ejecuta 51 instrucciones PPC generadas por XenonRecomp. El ejecutable comercial no interviene en la compilación pública. |

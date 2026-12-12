@@ -208,6 +208,15 @@ if(PES_GUEST_FIXTURE_DIR)
     target_link_libraries(ppc-fixture-test PRIVATE pes-ppc-fixture)
     add_test(NAME ppc-fixture COMMAND ppc-fixture-test)
     set_tests_properties(ppc-fixture PROPERTIES TIMEOUT 10)
+
+    add_executable(ios-input-test ios_input_test.cpp
+        "${PES17_RUNTIME}/guest_memory.cpp" "${PES17_RUNTIME}/ios/host_memory.cpp"
+        "${PES17_RUNTIME}/kernel/input.cpp" "${PES17_RUNTIME}/ios/input.cpp")
+    target_compile_definitions(ios-input-test PRIVATE PES_TEST_NATIVE_IOS_INPUT=1)
+    target_include_directories(ios-input-test PRIVATE "${PES17_RUNTIME}" "${guest_generated}"
+        "${pes_simde}" "${pes_simde}/simde")
+    target_link_libraries(ios-input-test PRIVATE Threads::Threads)
+    add_test(NAME ios-input COMMAND ios-input-test)
 endif()
 
 add_executable(xenos-color-probe-test xenos_color_probe_test.cpp

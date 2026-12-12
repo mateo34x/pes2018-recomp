@@ -46,9 +46,12 @@ add_library(pes-ios-kernel STATIC
     "${runtime}/kernel/window_trace.cpp")
 set_target_properties(pes-ios-kernel PROPERTIES CXX_STANDARD 20 CXX_STANDARD_REQUIRED YES)
 
-add_executable(PES2018-iOS MACOSX_BUNDLE App.mm FileInspection.mm
+target_sources(pes-ppc-fixture PRIVATE "${runtime}/kernel/input.cpp")
+
+add_executable(PES2018-iOS MACOSX_BUNDLE App.mm FileInspection.mm InputView.mm
     "${runtime}/platform.cpp"
     "${runtime}/ios/host_memory.cpp"
+    "${runtime}/ios/input.cpp"
     "${runtime}/ios/triangle.cpp"
     "${runtime}/gpu/vulkan/shader_translator.cpp"
     "${runtime}/gpu/vulkan/spirv.cpp"

@@ -22,6 +22,8 @@ La prueba `ppc-fixture` ejecuta la salida real de XenonRecomp dos veces y compru
 
 `xenos-color-probe` valida la traducción de un fragmento original con un interpolador de entrada y una salida de color. En el iPhone, alterna los dos fragmentos y observa el cambio del triángulo y el registro Vulkan. `pcm-frame` comprueba los 1.536 floats de un cuadro 5.1, incluido el orden de canales y la entrada big-endian sin alinear.
 
+Con la imagen PowerPC original configurada, `ios-input` ejecuta `XamInputGetState`, `XamInputGetCapabilities` y `XamInputSetState` con memoria invitada. Comprueba el paquete big-endian, la fusión de joystick táctil y mando, desconexión, reconexión, entradas fuera de rango y el error de vibración sin soporte. En el iPhone, mantén una dirección del joystick y combina A y RT. El panel debe mostrar el eje y ambos controles activos. Suelta los tres y comprueba que regresan a cero. Repite con un mando externo y alterna segundo plano y primer plano.
+
 ## iPhone 14
 
 | Etapa | Procedimiento y criterio |

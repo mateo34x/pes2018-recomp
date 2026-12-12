@@ -16,6 +16,15 @@
 #include "../signin.h"
 #include "../stutters.h"
 #include "../gpu/vulkan/renderer.h"
+#include "xinput_state.h"
+
+#ifdef __APPLE__
+#include <TargetConditionals.h>
+#endif
+#if (defined(TARGET_OS_IOS) && TARGET_OS_IOS) || defined(PES_TEST_NATIVE_IOS_INPUT)
+#define PES_NATIVE_IOS_INPUT 1
+#include "../ios/input.h"
+#endif
 
 #ifdef PES17_ANDROID
 #include "../android/android.h"
@@ -43,25 +52,13 @@
 
 namespace
 {
-    // XINPUT_GAMEPAD, big-endian in guest memory.
-    struct XInputGamepad
-    {
-        be16 buttons;
-        uint8_t leftTrigger;
-        uint8_t rightTrigger;
-        be16 thumbLX, thumbLY, thumbRX, thumbRY;
-    };
-    struct XInputState
-    {
-        be32 packet;
-        XInputGamepad gamepad;
-    };
+    using XInputState = xinput::State;
     struct XInputVibration { be16 left, right; };
     struct XInputCapabilities
     {
         uint8_t type, subType;
         be16 flags;
-        XInputGamepad gamepad;
+        xinput::Gamepad gamepad;
         XInputVibration vibration;
     };
 
@@ -347,24 +344,32 @@ namespace
 
 #endif  // PES17_USE_SDL
 
+#if defined(PES17_ANDROID) || defined(PES17_USE_SDL)
     // The packet number tells the title whether anything has changed since it
     // last looked. Incrementing it every poll says "changed" sixty times a second.
     struct Latch { uint32_t packet = 0; uint16_t buttons = 0; uint8_t triggers[2]{}; int16_t axes[4]{}; };
     Latch g_latch[4];
+#endif
 }
 
 PPC_FUNC(__imp__XamInputGetState)
 {
+#ifndef PES_NATIVE_IOS_INPUT
     // The title polls input once a frame from its main thread, which makes this
     // the cheapest place to hand the engine a scripted console command.
     online::Frame();
     console::Pump(ctx, base);
+#endif
 
     uint32_t user  = ctx.r3.u32;
     uint32_t sAddr = ctx.r5.u32;
     auto* out = GuestPtr<XInputState>(sAddr);
     if (!out) { ctx.r3.u64 = X_ERROR_DEVICE_NOT_CONNECTED; return; }
 
+#ifdef PES_NATIVE_IOS_INPUT
+    ctx.r3.u64 = ios_host::input::Read(user, *out) ? X_ERROR_SUCCESS : X_ERROR_DEVICE_NOT_CONNECTED;
+    return;
+#endif
 #ifdef PES17_ANDROID
     // A virtual pad from a file, for testing (tools/pad.sh): files/pad holds a
     // line per controller, `user buttons lx ly rx ry lt rt` (buttons in hex,
@@ -655,6 +660,19 @@ PPC_FUNC(__imp__XamInputGetCapabilities)
     uint32_t user = ctx.r3.u32;
     auto* caps = GuestPtr<XInputCapabilities>(ctx.r5.u32);
     if (!caps) { ctx.r3.u64 = X_ERROR_DEVICE_NOT_CONNECTED; return; }
+#ifdef PES_NATIVE_IOS_INPUT
+    XInputState state{};
+    *caps = {};
+    if (!ios_host::input::Read(user, state))
+    {
+        ctx.r3.u64 = X_ERROR_DEVICE_NOT_CONNECTED;
+        return;
+    }
+    caps->type = caps->subType = 1;
+    caps->gamepad = {0xF3FF, 0xFF, 0xFF, 0xFFFF, 0xFFFF, 0xFFFF, 0xFFFF};
+    ctx.r3.u64 = X_ERROR_SUCCESS;
+    return;
+#endif
 #ifdef PES17_ANDROID
     // A controller listed in files/pad (the virtual pad in XamInputGetState).
     bool listed = false;
@@ -715,6 +733,12 @@ PPC_FUNC(__imp__XamInputSetState)
     if (user >= 4) { ctx.r3.u64 = X_ERROR_DEVICE_NOT_CONNECTED; return; }
     auto* v = GuestPtr<XInputVibration>(ctx.r5.u32);
     if (!v) { ctx.r3.u64 = X_ERROR_BAD_ARGUMENTS; return; }
+#ifdef PES_NATIVE_IOS_INPUT
+    constexpr uint32_t NotSupported = 50;
+    XInputState state{};
+    ctx.r3.u64 = ios_host::input::Read(user, state) ? NotSupported : X_ERROR_DEVICE_NOT_CONNECTED;
+    return;
+#endif
 #ifdef PES17_ANDROID
     // The phone's vibrator, or a pad that has motors of its own: the app
     // decides which, and whether the player wanted either.
