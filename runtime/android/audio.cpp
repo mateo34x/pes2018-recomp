@@ -15,6 +15,7 @@
 
 #include "android.h"
 #include "audio_stats.h"
+#include "../apu/pcm_frame.h"
 #include "../log.h"
 
 #include <aaudio/AAudio.h>
@@ -396,18 +397,13 @@ void android::audio::Write(const float* samples, uint32_t frames)
     if (blocks > roomBlocks) return;
 
     // 5.1 in the console's order (L, R, C, LFE, Ls, Rs) down to stereo.
-    constexpr float kCentre = 0.7071f, kSurround = 0.7071f, kLfe = 0.5f;
     static thread_local std::vector<float> stereo;
     stereo.resize(size_t(frames) * kOutChannels);
     for (uint32_t i = 0; i < frames; i++)
     {
-        const float* in = samples + size_t(i) * kGuestChannels;
-        float left  = in[0] + kCentre * in[2] + kLfe * in[3] + kSurround * in[4];
-        float right = in[1] + kCentre * in[2] + kLfe * in[3] + kSurround * in[5];
-        // The downmix can sum past full scale; clipping there is quieter than
-        // letting it wrap in the device's converter.
-        stereo[i * 2]     = std::clamp(left, -1.0f, 1.0f);
-        stereo[i * 2 + 1] = std::clamp(right, -1.0f, 1.0f);
+        const auto mixed = apu::pcm::Downmix(samples + size_t(i) * kGuestChannels);
+        stereo[i * 2] = mixed.left;
+        stereo[i * 2 + 1] = mixed.right;
     }
     g_ring.Push(stereo.data(), frames);
 }

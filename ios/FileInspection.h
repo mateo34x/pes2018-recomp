@@ -2,3 +2,6 @@
 #import <Foundation/Foundation.h>
 
 NSString* InspectGameFolder(NSURL* folder, NSString* expectedSHA256);
+NSString* InspectSavedGameFolder();
+BOOL HasSavedGameFolder();
+void ForgetGameFolder();

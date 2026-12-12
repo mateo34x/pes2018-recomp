@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include "triangle.h"
 #include "xenos_probe.h"
+#include "../gpu/vulkan/descriptor_limits.h"
 #include "../gpu/vulkan/bindings.h"
 #include "../kernel/durable.h"
 
@@ -254,6 +255,8 @@ struct ios_host::Triangle::State
                 << " · D32: " << yes(hasDepth)
                 << " · D32 MSAA 4x: " << yes(hasDepth && (depth.sampleCounts & VK_SAMPLE_COUNT_4_BIT))
                 << " · muestreadores por etapa: " << properties.limits.maxPerStageDescriptorSamplers;
+        if (const auto limit = vk::bindings::FixedLayoutLimit(properties.limits))
+            summary << " · NativeRender fijo requiere " << limit.required << " para " << limit.name;
         capabilities = summary.str();
     }
 

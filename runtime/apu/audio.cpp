@@ -18,6 +18,13 @@
 #include "../kernel/kernel.h"
 #include "../kernel/objects.h"
 
+#ifdef __APPLE__
+#include <TargetConditionals.h>
+#if TARGET_OS_IOS
+#include "../ios/audio.h"
+#endif
+#endif
+
 #ifdef PES17_USE_SDL
 #include <SDL3/SDL.h>
 #endif
@@ -99,6 +106,9 @@ namespace
         }
         g_outputOpen = true;
         LOGI("audio: AAudio open; feeding 5.1 float at 48 kHz");
+#elif defined(TARGET_OS_IOS) && TARGET_OS_IOS
+        g_outputOpen = !OutputDisabled() && ios_host::audio::IsRunning();
+        if (!g_outputOpen && !OutputDisabled()) LOGI("audio: waiting for the active iOS audio session");
 #elif defined(PES17_USE_SDL)
         if (OutputDisabled()) { LOGI("audio: output disabled (PES17_NO_AUDIO)"); return; }
         if (!SDL_InitSubSystem(SDL_INIT_AUDIO))
@@ -134,6 +144,8 @@ namespace
     {
 #ifdef PES17_ANDROID
         return android::audio::QueuedFrames();
+#elif defined(TARGET_OS_IOS) && TARGET_OS_IOS
+        return ios_host::audio::QueuedBlocks();
 #elif defined(PES17_USE_SDL)
         std::lock_guard<std::mutex> guard(g_streamLock);
         if (!g_stream) return 0;
@@ -290,8 +302,13 @@ void apu::audio::SubmitFrame(uint32_t handle, uint32_t samplesGuestAddress)
         android::audio::Write(out, kSamplesPerChannel);
     }
     return;
-#endif
-#ifdef PES17_USE_SDL
+#elif defined(TARGET_OS_IOS) && TARGET_OS_IOS
+    if (OutputDisabled()) return;
+    g_outputOpen = ios_host::audio::IsRunning();
+    if (!g_outputOpen) return;
+    if (!ios_host::audio::SubmitGuestPcm(
+            std::span<const uint8_t, kFrameBytes>(guest::Base() + samplesGuestAddress, kFrameBytes))) g_dropped++;
+#elif defined(PES17_USE_SDL)
     std::lock_guard<std::mutex> guard(g_streamLock);
     if (!g_stream) return;
     const int queued = SDL_GetAudioStreamQueued(g_stream);

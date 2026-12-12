@@ -26,6 +26,12 @@ Con la imagen PowerPC original configurada, `ios-input` ejecuta `XamInputGetStat
 
 ## iPhone 14
 
+El build #16, instalado por el usuario mediante SideStore, registró `PASS` del invitado PowerPC original y del dispatcher en iPhone14,7 con iOS 27.2.1. MoltenVK aceptó la presentación del fragmento Xenos. Los dos controles se conservan como regresiones. [Evidencia enlazada al build](https://github.com/mateo34x/pes2018-recomp/actions/runs/48938378418)
+
+Para comprobar los cambios posteriores, selecciona una carpeta local en Archivos que contenga un archivo de prueba con cabecera CPK. Cierra y vuelve a abrir la app. Comprueba el inventario restaurado y después usa **Olvidar carpeta guardada**. Si mueves la carpeta o revocas el acceso y el proveedor deja de resolverla, vuelve a seleccionarla. La prueba de host `read-only-mount` comprueba un archivo disperso con lectura más allá de 3 GiB, lectura parcial, conservación del directorio abierto y rechazo de enlaces y rutas de escape.
+
+Pulsa **Probar salida PCM** con el sonido activado. La señal original debe oírse durante unos 150 ms, y el registro debe indicar `28/28 bloques 5.1 encolados`. Repite al volver del segundo plano. El test `pcm-queue` comprueba mezcla estéreo, saturación, silencio al vaciarse y orden entre el productor y el consumidor. El contador de bloques encolados mide lo que aceptó la salida, sin medir el altavoz.
+
 | Etapa | Procedimiento y criterio |
 |---|---|
 | A | Ejecutar CI macOS y descargar el IPA verificado. Firmar con SideStore, abrir y comprobar el panel de diagnóstico y el log exportable. Registrar versión del SDK, iOS real y método de instalación. |

@@ -49,6 +49,7 @@ bool vk::pipeline::Failed(int vkResult, const char*) { return vkResult != 0; }
 void vk::pipeline::OnDeviceLost(void (*)(const char*)) {}
 #else
 
+#include "descriptor_limits.h"
 #include <algorithm>
 #include <atomic>
 #include <cerrno>
@@ -699,6 +700,12 @@ namespace
 
     bool CreateSetLayouts()
     {
+        if (const auto limit = bindings::FixedLayoutLimit(g.deviceProperties.limits))
+        {
+            LOGW("pipeline: fixed descriptor layout needs %u for %s, device offers %u",
+                 limit.required, limit.name, limit.available);
+            return false;
+        }
         const VkShaderStageFlags both = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT;
 
         // The constant blocks, dynamic because every draw takes its own snapshot

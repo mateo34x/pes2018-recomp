@@ -8,6 +8,9 @@
 - Pipeline opcional de fragmento Xenos con SPIR-V generado por el traductor compartido.
 - Conversión PCM 5.1 compartida, métricas de memoria Darwin y lectura XEX por bloques.
 - Controles multitouch y GameController conectados a la interfaz XInput del invitado, con pruebas de los imports XAM y el estado big-endian.
+- Salida nativa PCM del APU para iOS con cola acotada, mezcla estéreo y gestión de interrupciones de AVAudioSession.
+- Marcador local para reabrir la carpeta de Archivos y lector de solo lectura con offsets de 64 bits.
+- Comprobación del máximo de descriptores antes de crear el layout fijo del renderer.
 
 ## 0.0.1-alpha
 

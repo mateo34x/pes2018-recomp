@@ -42,7 +42,7 @@ Este comando se comprobó con Clang 19 en Linux y no lee un XEX. El modo upstrea
 
 [Verificación privada de fragmentos y cabecera desde iPhone](IOS_PRIVATE_BUILD.md).
 
-Selecciona una carpeta local en **Archivos del juego**. Puedes comparar `default.xex` con un SHA-256 obtenido de una fuente local de confianza. El selector abre y verifica la carpeta; el resultado enumera los CPK legibles y la presencia de `nxeart`. Se cierra el acceso concedido al terminar la lectura. El prototipo conserva solo el resultado en pantalla y registra el fin de la inspección sin rutas ni huellas.
+Selecciona una carpeta local en **Archivos del juego**. Puedes comparar `default.xex` con un SHA-256 obtenido de una fuente local de confianza. El resultado enumera los CPK legibles incluso si falta el XEX. Si el proveedor permite guardar un marcador, la app reabre la misma carpeta al siguiente inicio. Usa **Olvidar carpeta guardada** para retirar esa selección. Cada lectura cierra sus descriptores y libera el acceso al terminar. Se conservan el marcador en los ajustes locales y el resultado en pantalla. El registro exportado omite rutas y huellas.
 
 Para verificar la integridad de la copia antes de usarla con herramientas privadas, conserva los recursos y un manifiesto JSON fuera del checkout. El manifiesto asigna rutas relativas, como `default.xex` y cada ruta CPK, a sus respectivos hashes SHA-256 de 64 dígitos. Debe representar una copia de confianza previamente comprobada. Usa permisos locales restringidos.
 
@@ -59,4 +59,4 @@ En Safari con sesión de GitHub, abre la última ejecución correcta de `ios-dev
 - **SideStore.** Guarda el IPA en Archivos. Completa la configuración oficial de SideStore, activa la conexión local que indique esa versión y selecciona el IPA con **My Apps → +**. SideStore lo firma con el certificado personal y gestiona su renovación. [SideStore](https://sidestore.io/)
 - **LiveContainer.** Si ya está instalado, pulsa **+** en LiveContainer, selecciona el IPA y abre la app desde la lista. La ruta de firma y las restricciones de lanzamiento dependen de la versión de LiveContainer e iOS. [LiveContainer](https://livecontainer.github.io/docs/installation)
 
-El registro aportado del iPhone 14 corresponde a la compilación #13. Se comprobó MoltenVK y el dispatcher de diagnóstico. Las pruebas nuevas de PowerPC recompilado, Xenos y mandos se ejecutan con la versión 0.0.2-alpha. [Secuencia de comprobación](IOS_TESTING.md)
+El registro aportado del iPhone 14 corresponde al build #16 e incluye MoltenVK, presentación Xenos, dispatcher y PowerPC recompilado. La verificación de audio PCM y la persistencia de carpetas requieren el IPA posterior a ese build. [Secuencia de comprobación](IOS_TESTING.md)

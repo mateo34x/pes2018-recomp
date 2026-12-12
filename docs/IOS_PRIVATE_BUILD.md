@@ -37,3 +37,5 @@ python3 /ruta/al/checkout/tools/ios_verify_inputs.py --xex-only \
 ```
 
 El informe de compatibilidad debe conservar por separado la edición del disco y cada actualización. El archivo de comprobación puede contener solo XEX, registros o cachés. Una instalación necesita un inventario CPK aparte. El diagnóstico no usa esas cachés ni incorpora el ejecutable comercial.
+
+La referencia pública del disco europeo describe una carpeta con `default.xex`, sus 36 archivos `.cpk` y `nxeart`. Conserva sus nombres y estructura. La referencia no enumera los 36 nombres, y el ZIP privado comprobado contiene cero CPK. Los dos registros Android citan 67 nombres CPK, incluidos archivos de parches. El conjunto exacto del disco base requiere un inventario de una extracción íntegra. En iPhone, **Examinar carpeta de Archivos** comprueba cabeceras y guarda el acceso local cuando lo permite el proveedor. Los CPK permanecen en la carpeta elegida. [Distribución de archivos documentada](../README.md#which-copy-of-the-game-you-need)

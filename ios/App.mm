@@ -6,12 +6,15 @@
 
 #include "FileInspection.h"
 #include "InputView.h"
+#include "ios/audio.h"
 #include "ios/host_memory.h"
 #include "ios/triangle.h"
 #include "guest_memory.h"
 #include "platform.h"
 #include "probe.h"
 
+#include <array>
+#include <bit>
 #include <cmath>
 #include <exception>
 #include <sys/utsname.h>
@@ -106,9 +109,9 @@ namespace
     NSString* _expectedHash;
     std::unique_ptr<ios_host::Triangle> _renderer;
     CADisplayLink* _clock;
-    AVAudioEngine* _engine;
-    AVAudioPlayerNode* _tone;
+    NSUInteger _audioProbe;
     UIButton* _choose;
+    UIButton* _forget;
     int _targetFPS;
     NSUInteger _frames;
     CFTimeInterval _sampleStart;
@@ -186,10 +189,13 @@ namespace
     [panel addArrangedSubview:_pad];
     _input = Label(@"Prueba el joystick y los botones o conecta un mando.");
     [panel addArrangedSubview:_input];
-    [panel addArrangedSubview:Button(@"Reproducir tono", self, @selector(testAudio))];
+    [panel addArrangedSubview:Button(@"Probar salida PCM", self, @selector(testAudio))];
     [panel addArrangedSubview:Label(@"Archivos del juego", UIFontTextStyleTitle2)];
     _choose = Button(@"Examinar carpeta de Archivos", self, @selector(chooseFolder));
     [panel addArrangedSubview:_choose];
+    _forget = Button(@"Olvidar carpeta guardada", self, @selector(forgetFolder));
+    _forget.enabled = HasSavedGameFolder();
+    [panel addArrangedSubview:_forget];
     _files = Label(@"Comprobación local de la cabecera XEX2 y los archivos CPK.");
     [panel addArrangedSubview:_files];
     [panel addArrangedSubview:Label(@"Diagnóstico", UIFontTextStyleTitle2)];
@@ -207,6 +213,7 @@ namespace
         name:AVAudioSessionInterruptionNotification object:nil];
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(memoryWarning)
         name:UIApplicationDidReceiveMemoryWarningNotification object:nil];
+    if (_forget.enabled) [self inspectFolder:nil expectedHash:nil];
 }
 
 - (void)dealloc
@@ -224,6 +231,7 @@ namespace
 
 - (void)setRenderingActive:(BOOL)active
 {
+    if (const auto failure = ios_host::audio::SetSceneActive(active)) [self log:@(failure)];
     if (active)
     {
         if (!_clock)
@@ -245,7 +253,6 @@ namespace
     ios_host::input::Publish({});
     try { if (_renderer) _renderer->Suspend(); }
     catch (const std::exception& error) { [self graphicsError:@(error.what())]; }
-    [self stopAudio];
     [self log:@"Escena inactiva"];
 }
 
@@ -388,61 +395,58 @@ namespace
 
 - (void)testAudio
 {
-    [self stopAudio];
-    NSError* error = nil;
-    AVAudioSession* session = AVAudioSession.sharedInstance;
-    if (![session setCategory:AVAudioSessionCategoryAmbient error:&error] || ![session setActive:YES error:&error])
+    using namespace apu::pcm;
+    const NSUInteger probe = ++_audioProbe;
+    ios_host::audio::Stop();
+    if (const auto failure = ios_host::audio::Start())
     {
-        [self log:@"AVAudioSession rechazó la prueba"];
-        [self message:@"Audio" text:@"iOS no activó la sesión de audio."];
+        [self log:@(failure)];
+        [self message:@"Audio PCM" text:@(failure)];
         return;
     }
-    _engine = [AVAudioEngine new];
-    _tone = [AVAudioPlayerNode new];
-    [_engine attachNode:_tone];
-    AVAudioFormat* format = [[AVAudioFormat alloc] initStandardFormatWithSampleRate:48000 channels:1];
-    [_engine connect:_tone to:_engine.mainMixerNode format:format];
-    AVAudioPCMBuffer* tone = [[AVAudioPCMBuffer alloc] initWithPCMFormat:format frameCapacity:12000];
-    tone.frameLength = tone.frameCapacity;
-    for (AVAudioFrameCount i = 0; i < tone.frameLength; ++i)
-    {
-        const double envelope = std::sin(3.141592653589793 * i / (tone.frameLength - 1));
-        tone.floatChannelData[0][i] = float(0.15 * envelope * std::sin(2 * 3.141592653589793 * 440 * i / 48000));
-    }
-    if (![_engine startAndReturnError:&error])
-    {
-        [self stopAudio];
-        [self log:@"AVAudioEngine rechazó la prueba"];
-        [self message:@"Audio" text:@"No se pudo iniciar la salida de audio."];
-        return;
-    }
-    __weak DiagnosticController* weakSelf = self;
-    __weak AVAudioPlayerNode* playing = _tone;
-    [_tone scheduleBuffer:tone completionCallbackType:AVAudioPlayerNodeCompletionDataPlayedBack
-        completionHandler:^(AVAudioPlayerNodeCompletionCallbackType) {
-            dispatch_async(dispatch_get_main_queue(), ^{
-                DiagnosticController* controller = weakSelf;
-                if (controller && playing && controller->_tone == playing) [controller stopAudio];
-            });
-        }];
-    [_tone play];
-    [self log:@"Tono de diagnóstico enviado a AVAudioEngine"];
-}
 
-- (void)stopAudio
-{
-    if (!_engine) return;
-    [_tone stop];
-    [_engine stop];
-    _tone = nil;
-    _engine = nil;
-    [AVAudioSession.sharedInstance setActive:NO error:nullptr];
+    constexpr size_t blocks = 28;
+    constexpr double pi = 3.141592653589793;
+    std::array<uint8_t, FrameBytes> frame{};
+    size_t queued = 0;
+    for (size_t block = 0; block < blocks; ++block)
+    {
+        for (size_t sample = 0; sample < SamplesPerChannel; ++sample)
+        {
+            const auto index = block * SamplesPerChannel + sample;
+            const double envelope = std::sin(pi * index / (blocks * SamplesPerChannel - 1));
+            // Two original components exercise the centre and right-surround
+            // inputs of the same 5.1 mixer used for guest PCM.
+            const auto write = [&](size_t channel, double hz)
+            {
+                const float amplitude = float(0.20 * envelope * std::sin(2 * pi * hz * index / Frequency));
+                const uint32_t bits = __builtin_bswap32(std::bit_cast<uint32_t>(amplitude));
+                std::memcpy(frame.data() + (channel * SamplesPerChannel + sample) * sizeof(bits), &bits, sizeof(bits));
+            };
+            write(2, 440);
+            write(5, 660);
+        }
+        if (!ios_host::audio::SubmitGuestPcm(frame)) break;
+        ++queued;
+    }
+    [self log:[NSString stringWithFormat:@"PCM 48 kHz · %zu/%zu bloques 5.1 encolados para AVAudioEngine", queued, blocks]];
+
+    __weak DiagnosticController* weakSelf = self;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, NSEC_PER_SEC / 2), dispatch_get_main_queue(), ^{
+        DiagnosticController* owner = weakSelf;
+        if (!owner || owner->_audioProbe != probe) return;
+        ios_host::audio::Stop();
+    });
 }
 
 - (void)audioInterrupted:(NSNotification*)notification
 {
-    if ([notification.userInfo[AVAudioSessionInterruptionTypeKey] integerValue] == AVAudioSessionInterruptionTypeBegan)
-        dispatch_async(dispatch_get_main_queue(), ^{ [self stopAudio]; });
+    const BOOL began = [notification.userInfo[AVAudioSessionInterruptionTypeKey] integerValue] == AVAudioSessionInterruptionTypeBegan;
+    const BOOL canResume = ([notification.userInfo[AVAudioSessionInterruptionOptionKey] unsignedIntegerValue] &
+        AVAudioSessionInterruptionOptionShouldResume) != 0;
+    dispatch_async(dispatch_get_main_queue(), ^{
+        if (const auto failure = ios_host::audio::SetInterrupted(began, canResume)) [self log:@(failure)];
+    });
 }
 
 - (void)testMemory
@@ -542,18 +546,32 @@ namespace
 {
     NSURL* folder = urls.firstObject;
     if (!folder) return;
-    _choose.enabled = NO;
-    _files.text = @"Leyendo los archivos…";
     NSString* sha = _expectedHash;
     _expectedHash = nil;
+    [self inspectFolder:folder expectedHash:sha];
+}
+
+- (void)inspectFolder:(NSURL*)folder expectedHash:(NSString*)sha
+{
+    _choose.enabled = NO;
+    _forget.enabled = NO;
+    _files.text = folder ? @"Leyendo los archivos…" : @"Abriendo la carpeta guardada…";
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
-        NSString* result = InspectGameFolder(folder, sha);
+        NSString* result = folder ? InspectGameFolder(folder, sha) : InspectSavedGameFolder();
         dispatch_async(dispatch_get_main_queue(), ^{
             self->_files.text = result;
             self->_choose.enabled = YES;
-            [self log:@"Comprobación de carpeta completada"];
+            self->_forget.enabled = HasSavedGameFolder();
+            [self log:@"Lectura de Archivos finalizada"];
         });
     });
+}
+
+- (void)forgetFolder
+{
+    ForgetGameFolder();
+    _forget.enabled = NO;
+    _files.text = @"Selecciona una carpeta en Archivos.";
 }
 
 - (void)documentPickerWasCancelled:(UIDocumentPickerViewController*)picker { _expectedHash = nil; }

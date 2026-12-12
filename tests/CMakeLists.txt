@@ -78,6 +78,15 @@ endif()
 target_compile_definitions(bc-test PRIVATE PES17_HAVE_VULKAN=1)
 add_test(NAME bc COMMAND bc-test)
 
+add_executable(descriptor-limits-test descriptor_limits_test.cpp)
+target_include_directories(descriptor-limits-test PRIVATE "${PES17_RUNTIME}")
+if(TARGET Vulkan::Headers)
+    target_link_libraries(descriptor-limits-test PRIVATE Vulkan::Headers)
+else()
+    target_include_directories(descriptor-limits-test PRIVATE "${Vulkan_INCLUDE_DIR}")
+endif()
+add_test(NAME descriptor-limits COMMAND descriptor-limits-test)
+
 # ---- volume textures -------------------------------------------------------
 # Where every level of a 3D texture lives in guest memory (runtime/gpu/texture.cpp),
 # checked against Xenia's GetGuestTextureLayout transcribed for the comparison:
@@ -163,6 +172,11 @@ if(APPLE OR CMAKE_SYSTEM_NAME STREQUAL "Linux")
         "${PES17_RUNTIME}/ios/host_memory.cpp")
     target_include_directories(ios-host-memory-test PRIVATE "${PES17_RUNTIME}")
     add_test(NAME ios-host-memory COMMAND ios-host-memory-test)
+
+    add_executable(read-only-mount-test read_only_mount_test.cpp "${PES17_RUNTIME}/ios/read_only_mount.cpp")
+    target_include_directories(read-only-mount-test PRIVATE "${PES17_RUNTIME}")
+    add_test(NAME read-only-mount COMMAND read-only-mount-test)
+    set_tests_properties(read-only-mount PROPERTIES TIMEOUT 10)
 endif()
 
 add_executable(xex-info-test
@@ -227,3 +241,9 @@ add_test(NAME xenos-color-probe COMMAND xenos-color-probe-test)
 add_executable(pcm-frame-test pcm_frame_test.cpp)
 target_include_directories(pcm-frame-test PRIVATE "${PES17_RUNTIME}")
 add_test(NAME pcm-frame COMMAND pcm-frame-test)
+
+add_executable(pcm-queue-test pcm_queue_test.cpp)
+target_include_directories(pcm-queue-test PRIVATE "${PES17_RUNTIME}")
+target_link_libraries(pcm-queue-test PRIVATE Threads::Threads)
+add_test(NAME pcm-queue COMMAND pcm-queue-test)
+set_tests_properties(pcm-queue PROPERTIES TIMEOUT 10)
