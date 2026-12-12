@@ -57,11 +57,9 @@ set_target_properties(PES2018-iOS PROPERTIES
 # Compile the existing synthetic dispatcher test as a callable diagnostic.
 add_library(pes-ios-dispatcher-probe STATIC "../tests/kernel_dispatcher_test.cpp")
 target_include_directories(pes-ios-dispatcher-probe PRIVATE "${runtime}")
-target_compile_definitions(pes-ios-dispatcher-probe PRIVATE main=pes_ios_dispatcher_probe)
+target_compile_definitions(pes-ios-dispatcher-probe PRIVATE PES_IOS_REAL_GUEST=1)
 set_target_properties(pes-ios-dispatcher-probe PROPERTIES CXX_STANDARD 20 CXX_STANDARD_REQUIRED YES)
 target_link_libraries(PES2018-iOS PRIVATE pes-ios-dispatcher-probe pes-ios-kernel)
-# The probe uses synthetic guest memory; do not link the real guest mapping
-# into the same symbol namespace until the runtime integration is ready.
 
 target_include_directories(PES2018-iOS PRIVATE "${runtime}" "${MOLTENVK_ROOT}/MoltenVK/include")
 target_compile_options(PES2018-iOS PRIVATE "$<$<COMPILE_LANGUAGE:OBJCXX>:-fobjc-arc>")
