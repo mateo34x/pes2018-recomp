@@ -33,9 +33,10 @@ jobs:
         with:
           path: ${{ runner.temp }}/pes-ios-deps/MoltenVK-ios.tar
           key: mvk-ios-${{ runner.os }}-${{ hashFiles('ios/dependencies.sh') }}
-      - name: Toolchain and iPhoneOS build
+      - name: Build and validate the iPhoneOS prototype
         env:
           PES_IOS_DEPS: ${{ runner.temp }}/pes-ios-deps
+          PES_IOS_BUILD_SCOPE: app
         run: |
           set -euo pipefail
           cmake --version
@@ -47,6 +48,13 @@ jobs:
           name: PES2018-iOS-0.0.1-alpha-unsigned
           path: ${{ runner.temp }}/pes-ios-build/artifacts/PES2018-iOS-0.0.1-alpha-unsigned.ipa
           if-no-files-found: error
+      - name: Compile SDL3 for iPhoneOS ARM64
+        env:
+          PES_IOS_DEPS: ${{ runner.temp }}/pes-ios-deps
+          PES_IOS_BUILD_SCOPE: sdl
+        run: |
+          set -euo pipefail
+          ./ios/build.sh "$RUNNER_TEMP/pes-ios-build" 2>&1 | tee -a "$RUNNER_TEMP/pes-ios-build.log"
       - name: Build log on failure
         if: failure()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2

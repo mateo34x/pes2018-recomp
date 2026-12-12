@@ -23,7 +23,8 @@ checkout() {
     [[ $(git -C "$directory" rev-parse HEAD) == "$commit" ]]
 }
 
-case ${2:-moltenvk-release} in
+mode=${2:-moltenvk-release}
+case "$mode" in
     moltenvk-release)
         archive="$deps/MoltenVK-ios.tar"
         if [[ -f "$archive" ]] && ! (cd "$deps" && printf '%s  %s\n' "$molten_sha" MoltenVK-ios.tar | shasum -a 256 -c -); then
@@ -43,11 +44,15 @@ case ${2:-moltenvk-release} in
         checkout MoltenVK-source https://github.com/KhronosGroup/MoltenVK.git "$molten_commit"
         (cd "$deps/MoltenVK-source" && ./fetchDependencies --ios && make ios)
         ;;
+    sdl-only)
+        ;;
     *)
-        echo "Modo MoltenVK inválido." >&2
+        echo "Modo de dependencias inválido." >&2
         exit 2
         ;;
 esac
 
 checkout SDL https://github.com/libsdl-org/SDL.git "$sdl_commit"
-checkout glslang https://github.com/KhronosGroup/glslang.git "$glslang_commit"
+if [[ "$mode" != sdl-only ]]; then
+    checkout glslang https://github.com/KhronosGroup/glslang.git "$glslang_commit"
+fi
