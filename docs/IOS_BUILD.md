@@ -15,12 +15,24 @@ xcrun --sdk iphoneos --show-sdk-version
 El script comprueba el SDK, prepara SDL3, glslang y el release oficial de MoltenVK, compila las pruebas de host y SDL3 estático, y construye el bundle Release. SDL3 se compila como dependencia para el runtime; UIKit y GameController proporcionan la interfaz y la entrada del prototipo. Para usar la compilación oficial desde fuentes:
 
 ```bash
-PES_IOS_MOLTENVK_MODE=moltenvk-source ./ios/build.sh build-ios-source
+PES_IOS_MOLTENVK_MODE=moltenvk-source ./ios/build.sh build-ios/source
 ```
 
 El exportador solo admite los archivos del bundle de diagnóstico. Prueba el CRC ZIP, Payload, `Info.plist`, las dos cabeceras SPIR-V, los permisos del ejecutable y sus comandos Mach-O. Exige iPhoneOS ARM64 y deployment 16.0. MoltenVK se enlaza de forma estática, por lo que el bundle solo usa dependencias dinámicas del sistema. La ruta de salida prevista es `build-ios/artifacts/PES2018-iOS-0.0.1-alpha-unsigned.ipa`.
 
 El [workflow](../.github/workflows/ios.yml) se dispara al publicar cambios de la rama o mediante **Actions → iOS ARM64 → Run workflow** una vez disponible en la rama predeterminada. También se puede usar `gh workflow run ios.yml --ref ios-development`. En **Artifacts**, descarga `PES2018-iOS-0.0.1-alpha-unsigned` y extrae el IPA. La opción manual `build_moltenvk_from_source` sustituye el paquete oficial por una build de su commit verificado.
+
+## Herramientas abiertas en el host
+
+Para compilar únicamente el analizador PowerPC y el recompilador vendorizados con Clang:
+
+```bash
+cmake -S third_party/XenonRecomp -B build/host-tools -G Ninja \
+  -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ -DCMAKE_BUILD_TYPE=Release
+cmake --build build/host-tools --target XenonRecomp XenonAnalyse
+```
+
+Este comando se comprobó con Clang 19 en Linux y no lee un XEX. El modo upstream `RECOMPILE_ONLY=1` queda documentado en la auditoría como punto de separación entre generación y build del runtime.
 
 ## Insumos locales
 

@@ -10,6 +10,8 @@ ctest --test-dir build-tests --output-on-failure
 
 Las cabeceras verificadas de MoltenVK bastan para las pruebas de host. En Linux x86_64 con GCC 14 y CMake 3.31 se ejecutaron 11/11 pruebas: durable, log, BC, volumen, versión, XMP, caché de texturas, claves omitidas, escala dinámica, alias de memoria y metadatos XEX. La prueba de logs se alineó con el prefijo de fecha que ya escribía upstream. La prueba de XEX incluye offsets corruptos y un vector conocido de SHA-256.
 
+Se compilaron `XenonRecomp` y `XenonAnalyse` para el host con Clang 19.1.7, y ambos mostraron su ayuda al arrancar sin insumos. GCC 14 rechazó agregados anónimos del código vendorizado.
+
 Se compilaron los dos shaders de diagnóstico con glslang 15.1.0 para Vulkan 1.1. Se comprobó la sintaxis del C++ del triángulo usando las cabeceras verificadas del release, y la del workflow con actionlint 1.7.12. El script privado aceptó archivos sintéticos con el hash esperado y rechazó un cambio; el empaquetador rechazó un ELF sin dejar un IPA.
 
 ## iPhone 14
