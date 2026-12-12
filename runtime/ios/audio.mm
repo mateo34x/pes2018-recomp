@@ -52,9 +52,18 @@ namespace ios_host::audio
                     *silence = queue->Pull(static_cast<float*>(left.mData), static_cast<float*>(right.mData), count) == 0;
                     return noErr;
                 }];
-            [candidate attachNode:source];
-            [candidate connect:source to:candidate.mainMixerNode format:format];
-            if (![candidate startAndReturnError:nullptr])
+            bool started = false;
+            @try
+            {
+                if (source)
+                {
+                    [candidate attachNode:source];
+                    [candidate connect:source to:candidate.mainMixerNode format:format];
+                    started = [candidate startAndReturnError:nullptr];
+                }
+            }
+            @catch (NSException*) { started = false; }
+            if (!started)
             {
                 [session setActive:NO error:nullptr];
                 return "AVAudioEngine no pudo iniciar el dispositivo de salida";

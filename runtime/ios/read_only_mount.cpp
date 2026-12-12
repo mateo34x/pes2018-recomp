@@ -57,8 +57,15 @@ namespace ios_host
     }
 
     ReadOnlyMount::ReadOnlyMount(const char* directory)
-        : root_(directory ? open(directory, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC) : -1)
-    {}
+    {
+        if (!directory || !*directory) return;
+        std::string_view path(directory);
+        // A trailing slash makes POSIX follow the final component as a
+        // directory even with O_NOFOLLOW. File URLs may include it.
+        while (path.size() > 1 && path.back() == '/') path.remove_suffix(1);
+        const std::string name(path);
+        root_ = ReadOnlyFile(open(name.c_str(), O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC));
+    }
 
     ReadOnlyFile ReadOnlyMount::Open(std::string_view relative, std::error_code& error) const
     {
@@ -83,7 +90,8 @@ namespace ios_host
             }
             const bool last = separator == std::string_view::npos;
             const int flags = O_RDONLY | O_NOFOLLOW | O_CLOEXEC | (last ? O_NONBLOCK : O_DIRECTORY);
-            ReadOnlyFile file(openat(parent, std::string(component).c_str(), flags));
+            const std::string name(component);
+            ReadOnlyFile file(openat(parent, name.c_str(), flags));
             if (!file)
             {
                 error.assign(errno, std::generic_category());

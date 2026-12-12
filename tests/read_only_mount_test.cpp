@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include "ios/read_only_mount.h"
 
+#include <algorithm>
 #include <array>
 #include <cstdio>
 #include <cstdlib>
@@ -37,7 +38,9 @@ namespace
 
         ios_host::ReadOnlyMount mount(root.c_str());
         std::error_code error;
-        if (!mount || ios_host::ReadOnlyMount((root / "linked-dir").c_str())) return false;
+        const auto symlinkRoot = root / "linked-dir";
+        if (!mount || ios_host::ReadOnlyMount(symlinkRoot.c_str()) ||
+            ios_host::ReadOnlyMount((symlinkRoot.string() + "/").c_str())) return false;
         for (auto path : {"", "/data/sample.cpk", "data/../../outside/hidden.cpk", "data//sample.cpk", "data/./sample.cpk",
                           "data\\sample.cpk", "game:/sample.cpk", "linked-dir/hidden.cpk", "link.cpk", "pipe", "data"})
         {
