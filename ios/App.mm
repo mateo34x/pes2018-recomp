@@ -393,7 +393,7 @@ namespace
     }
     else
     {
-        auto* base = space.Base();
+        volatile uint8_t* base = space.Base();
         base[guest::kCachedBase] = 73;
         const bool aliases = base[guest::kPhysicalBase] == 73 && base[guest::kApertureBase] == 73;
         _storage.text = aliases ? @"Reserva virtual de 4 GiB, tres alias y archivo temporal verificados." :
