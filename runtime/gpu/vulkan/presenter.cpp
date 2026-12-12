@@ -218,10 +218,10 @@ namespace
     bool InstanceHasExtension(const char* name)
     {
         uint32_t count = 0;
-        if (vkEnumerateInstanceExtensionProperties(name, &count, nullptr) != VK_SUCCESS || !count)
+        if (vkEnumerateInstanceExtensionProperties(nullptr, &count, nullptr) != VK_SUCCESS || !count)
             return false;
         std::vector<VkExtensionProperties> offered(count);
-        if (vkEnumerateInstanceExtensionProperties(name, &count, offered.data()) != VK_SUCCESS)
+        if (vkEnumerateInstanceExtensionProperties(nullptr, &count, offered.data()) != VK_SUCCESS)
             return false;
         for (const auto& e : offered)
             if (std::strcmp(e.extensionName, name) == 0) return true;
@@ -296,6 +296,14 @@ namespace
         VkInstanceCreateInfo info{ VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO };
         info.pNext = validating ? &messenger : nullptr;   // instance creation's own messages
         info.pApplicationInfo = &app;
+        if (InstanceHasExtension(VK_KHR_PORTABILITY_ENUMERATION_EXTENSION_NAME))
+        {
+            const auto named = std::any_of(extensions.begin(), extensions.end(), [](const char* name) {
+                return std::strcmp(name, VK_KHR_PORTABILITY_ENUMERATION_EXTENSION_NAME) == 0;
+            });
+            if (!named) extensions.push_back(VK_KHR_PORTABILITY_ENUMERATION_EXTENSION_NAME);
+            info.flags |= VK_INSTANCE_CREATE_ENUMERATE_PORTABILITY_BIT_KHR;
+        }
         info.enabledExtensionCount = uint32_t(extensions.size());
         info.ppEnabledExtensionNames = extensions.data();
         if (!Check(vkCreateInstance(&info, nullptr, &g.instance), "vkCreateInstance")) return false;
