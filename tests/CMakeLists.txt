@@ -192,3 +192,12 @@ if(APPLE OR CMAKE_SYSTEM_NAME STREQUAL "Linux")
     add_test(NAME platform-thread COMMAND platform-thread-test)
     set_tests_properties(platform-thread PROPERTIES TIMEOUT 10)
 endif()
+
+if(APPLE OR CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    add_executable(guest-mapping-test
+        guest_mapping_test.cpp
+        "${PES17_RUNTIME}/guest_memory.cpp"
+        "${PES17_RUNTIME}/ios/host_memory.cpp")
+    target_include_directories(guest-mapping-test PRIVATE "${PES17_RUNTIME}")
+    add_test(NAME guest-mapping COMMAND guest-mapping-test)
+endif()

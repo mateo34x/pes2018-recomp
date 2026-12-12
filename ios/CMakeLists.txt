@@ -27,9 +27,11 @@ set_source_files_properties(${shaders} "${MOLTENVK_ROOT}/LICENSE"
     PROPERTIES MACOSX_PACKAGE_LOCATION Resources)
 
 set(runtime "${CMAKE_CURRENT_SOURCE_DIR}/../runtime")
-# Compile the same dispatcher that the guest runtime uses for iPhoneOS.
+# Compile the kernel dispatcher and address space used by the guest runtime.
 # The standalone app can build this subset without an executable image.
 add_library(pes-ios-kernel STATIC
+    "${runtime}/guest_memory.cpp"
+    "${runtime}/ios/host_memory.cpp"
     "${runtime}/kernel/clock.cpp"
     "${runtime}/kernel/objects.cpp"
     "${runtime}/kernel/window_trace.cpp")

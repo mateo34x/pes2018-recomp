@@ -237,7 +237,11 @@ int pes17::Run(int argc, char** argv)
     // environment, which the service sets.
     online::Get();
 
-    if (!guest::Initialise()) return 1;
+    static_assert(uint64_t(PPC_IMAGE_BASE) + PPC_IMAGE_SIZE <= guest::kHeapBase,
+                  "the heap must start above the image");
+    static_assert(guest::kFuncTableBase + uint64_t(PPC_CODE_SIZE) * 2 <= guest::kFarBase,
+                  "the function lookup table must end below the far heap");
+    if (!guest::Initialise({PPC_IMAGE_BASE, PPC_IMAGE_SIZE, PPC_CODE_SIZE})) return 1;
     if (!LoadImage(launch.image)) return 1;
     launch.image = {};
     Widen();
