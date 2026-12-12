@@ -26,6 +26,10 @@
 #include "platform.h"
 #include "android/audio_stats.h"   // has its own empty form for a desktop build
 
+#if defined(__APPLE__)
+#include "ios/host_memory.h"
+#endif
+
 #ifdef PES17_ANDROID
 #include "android/android.h"       // the files folder the CSV lives in
 #endif
@@ -146,6 +150,7 @@ namespace
         return delta;
     }
 
+#if defined(__linux__)
     // A kilobyte count out of a /proc file: this process's resident set from
     // status, the device's own left-over memory from meminfo. Once a second, on
     // the writer, is all this costs -- and it is one read into a buffer of the
@@ -166,6 +171,8 @@ namespace
         while (*at == ':' || *at == ' ' || *at == '\t') at++;
         return std::strtoull(at, nullptr, 10);
     }
+
+#endif
 
     // Nearest rank: the smallest sample at or above this many per cent. What a
     // reader wants from "p95" is the frame time one frame in twenty exceeded.
@@ -353,9 +360,18 @@ namespace
         const uint64_t audioDropped = Since(g_previous.droppedFrames, audio.droppedFrames);
 
         // ---- the machine ------------------------------------------------------
+#if defined(__APPLE__)
+        const auto memory = ios_host::ReadMemoryMetrics();
+        const uint64_t rssMb = memory.residentBytes / (1024 * 1024);
+        // iOS reports available memory relative to this process.
+        const uint64_t availMb = memory.availableBytes / (1024 * 1024);
+#elif defined(__linux__)
         const uint64_t rssMb = ProcKilobytes("/proc/self/status", "VmRSS") / 1024;
         const uint64_t availableKb = ProcKilobytes("/proc/meminfo", "MemAvailable");
         const uint64_t availMb = (availableKb ? availableKb : ProcKilobytes("/proc/meminfo", "MemFree")) / 1024;
+#else
+        const uint64_t rssMb = 0, availMb = 0;
+#endif
 
         const uint64_t pipelines = Since(g_previous.pipelines, g_pipelinesLinked.load(std::memory_order_relaxed));
         const uint64_t shaders = Since(g_previous.shaders, g_shadersBuilt.load(std::memory_order_relaxed));

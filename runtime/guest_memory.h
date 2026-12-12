@@ -46,8 +46,16 @@ namespace guest
     inline constexpr uint32_t kFarBase       = 0x20000000u;
     inline constexpr uint32_t kFarEnd        = 0x80000000u;
 
-    // Reserves the 4 GiB space and commits the regions above.
-    uint8_t* Initialise();
+    struct ImageLayout
+    {
+        uint32_t base;
+        uint32_t imageBytes;
+        uint32_t codeBytes;
+    };
+
+    // Reserves the 4 GiB space and commits the regions above. On Darwin the
+    // shared bank uses a file unlinked from the supplied private directory.
+    uint8_t* Initialise(ImageLayout image, const char* privateDirectory = nullptr);
     uint8_t* Base();
 
     // Used for stacks and late allocations.

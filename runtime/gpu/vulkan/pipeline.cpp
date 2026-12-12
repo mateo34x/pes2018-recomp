@@ -49,6 +49,7 @@ bool vk::pipeline::Failed(int vkResult, const char*) { return vkResult != 0; }
 void vk::pipeline::OnDeviceLost(void (*)(const char*)) {}
 #else
 
+#include "descriptor_limits.h"
 #include <algorithm>
 #include <atomic>
 #include <cerrno>
@@ -366,6 +367,10 @@ bool vk::pipeline::CreateDevice(void* physicalDevice, uint32_t family,
     // its own without the driver giving up compression; naming it in an image's
     // pNext without enabling it is invalid.
     std::vector<const char*> extensions(extraExtensions, extraExtensions + extraCount);
+    // A device that advertises the portability subset requires opting into it.
+    constexpr const char* portabilitySubset = "VK_KHR_portability_subset";
+    if (DeviceHasExtension(physical, portabilitySubset))
+        extensions.push_back(portabilitySubset);
     if (DeviceHasExtension(physical, VK_KHR_IMAGE_FORMAT_LIST_EXTENSION_NAME))
         extensions.push_back(VK_KHR_IMAGE_FORMAT_LIST_EXTENSION_NAME);
     // MSAA depth surfaces are read back through a render pass resolve. That is
@@ -617,19 +622,28 @@ namespace
         // runtime asks for negative viewport heights (maintenance1) and for
         // the pNext-chain properties2 the depth resolve read goes through.
         std::vector<const char*> instanceExtensions;
-        if (app.apiVersion < VK_API_VERSION_1_1)
+        VkInstanceCreateInfo info{ VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO };
+        info.pApplicationInfo = &app;
+
+        uint32_t offered = 0;
+        if (vkEnumerateInstanceExtensionProperties(nullptr, &offered, nullptr) == VK_SUCCESS && offered)
         {
-            uint32_t offered = 0;
-            if (vkEnumerateInstanceExtensionProperties(nullptr, &offered, nullptr) == VK_SUCCESS && offered)
+            std::vector<VkExtensionProperties> list(offered);
+            if (vkEnumerateInstanceExtensionProperties(nullptr, &offered, list.data()) == VK_SUCCESS)
             {
-                std::vector<VkExtensionProperties> list(offered);
-                if (vkEnumerateInstanceExtensionProperties(nullptr, &offered, list.data()) == VK_SUCCESS)
+                list.resize(offered);
+                const auto have = [&list](const char* name) {
+                    return std::any_of(list.begin(), list.end(), [name](const VkExtensionProperties& extension) {
+                        return std::strcmp(extension.extensionName, name) == 0;
+                    });
+                };
+                if (have(VK_KHR_PORTABILITY_ENUMERATION_EXTENSION_NAME))
                 {
-                    const auto have = [&list](const char* name) {
-                        for (const auto& e : list)
-                            if (std::strcmp(e.extensionName, name) == 0) return true;
-                        return false;
-                    };
+                    instanceExtensions.push_back(VK_KHR_PORTABILITY_ENUMERATION_EXTENSION_NAME);
+                    info.flags |= VK_INSTANCE_CREATE_ENUMERATE_PORTABILITY_BIT_KHR;
+                }
+                if (app.apiVersion < VK_API_VERSION_1_1)
+                {
                     if (have(VK_KHR_GET_PHYSICAL_DEVICE_PROPERTIES_2_EXTENSION_NAME))
                         instanceExtensions.push_back(VK_KHR_GET_PHYSICAL_DEVICE_PROPERTIES_2_EXTENSION_NAME);
                     if (have(VK_KHR_MAINTENANCE1_EXTENSION_NAME))
@@ -638,8 +652,6 @@ namespace
             }
         }
 
-        VkInstanceCreateInfo info{ VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO };
-        info.pApplicationInfo = &app;
         info.enabledExtensionCount = uint32_t(instanceExtensions.size());
         info.ppEnabledExtensionNames = instanceExtensions.data();
         VkResult r = vkCreateInstance(&info, nullptr, &g.instance);
@@ -688,6 +700,12 @@ namespace
 
     bool CreateSetLayouts()
     {
+        if (const auto limit = bindings::FixedLayoutLimit(g.deviceProperties.limits))
+        {
+            LOGW("pipeline: fixed descriptor layout needs %u for %s, device offers %u",
+                 limit.required, limit.name, limit.available);
+            return false;
+        }
         const VkShaderStageFlags both = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT;
 
         // The constant blocks, dynamic because every draw takes its own snapshot

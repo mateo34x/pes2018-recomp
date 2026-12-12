@@ -20,9 +20,15 @@
 #include <execinfo.h>
 #endif
 #include <pthread.h>
+#if defined(__APPLE__)
+#include <pthread/qos.h>
+#endif
+#include <limits>
 #include <sched.h>
 #include <sys/resource.h>
+#if defined(__ANDROID__)
 #include <sys/system_properties.h>
+#endif
 #include <unistd.h>
 #endif
 
@@ -165,6 +171,38 @@ void* platform::Symbol(void* library, const char* name)
 #else
 
 void platform::Initialise() {}
+
+#if defined(__APPLE__)
+uint32_t platform::ThreadId()
+{
+    uint64_t id = 0;
+    pthread_threadid_np(nullptr, &id);
+    return static_cast<uint32_t>(id);
+}
+
+bool platform::IsMainThread() { return pthread_main_np() != 0; }
+void platform::SetThreadName(const char* name) { pthread_setname_np(name); }
+void platform::LowerThreadPriority() { pthread_set_qos_class_self_np(QOS_CLASS_UTILITY, 0); }
+void platform::IdleThreadPriority() { pthread_set_qos_class_self_np(QOS_CLASS_BACKGROUND, 0); }
+
+void platform::SetThreadAffinity(ThreadAffinityRole role)
+{
+    // Darwin assigns cores. QoS describes the work to the scheduler.
+    switch (role)
+    {
+    case ThreadAffinityRole::PrimeCore:
+    case ThreadAffinityRole::PerformanceCore:
+    case ThreadAffinityRole::RenderCore:
+        pthread_set_qos_class_self_np(QOS_CLASS_USER_INITIATED, 0);
+        break;
+    case ThreadAffinityRole::WorkerCore:
+        LowerThreadPriority();
+        break;
+    case ThreadAffinityRole::Default:
+        break;
+    }
+}
+#else
 uint32_t platform::ThreadId() { return uint32_t(gettid()); }
 bool platform::IsMainThread() { return gettid() == getpid(); }
 
@@ -264,12 +302,16 @@ namespace
 
 static bool IsMaliDevice()
 {
+#ifdef __ANDROID__
     static const bool mali = [] {
         char value[PROP_VALUE_MAX] = {};
         __system_property_get("ro.hardware.vulkan", value);
         return std::strcmp(value, "mali") == 0;
     }();
     return mali;
+#else
+    return false;
+#endif
 }
 
 void platform::SetThreadAffinity(ThreadAffinityRole role)
@@ -341,6 +383,7 @@ void platform::SetThreadAffinity(ThreadAffinityRole role)
     }
     sched_setaffinity(0, sizeof(cpu_set_t), &cpuset);
 }
+#endif
 
 #if defined(__ANDROID__)
 // _Unwind_Backtrace is in libgcc/libunwind and is what bionic itself uses.
@@ -428,16 +471,28 @@ bool platform::StartThread(void (*body)(void*), void* argument, size_t stackByte
 {
     pthread_attr_t attributes;
     if (pthread_attr_init(&attributes) != 0) return false;
-    pthread_attr_setdetachstate(&attributes, PTHREAD_CREATE_DETACHED);
-    if (stackBytes)
+    int configured = pthread_attr_setdetachstate(&attributes, PTHREAD_CREATE_DETACHED);
+    if (!configured && stackBytes)
     {
-        // Rounded up to a page, and never below what the platform insists on.
-        const size_t page = size_t(sysconf(_SC_PAGESIZE));
-        size_t wanted = (stackBytes + page - 1) & ~(page - 1);
+        // The guest stack lives inside the host stack. Check the requested
+        // size before rounding and use whole host pages.
+        const long hostPage = sysconf(_SC_PAGESIZE);
+        const size_t page = hostPage > 0 ? static_cast<size_t>(hostPage) : 0;
+        if (!page || stackBytes > std::numeric_limits<size_t>::max() - (page - 1))
+        {
+            pthread_attr_destroy(&attributes);
+            return false;
+        }
+        size_t wanted = ((stackBytes + page - 1) / page) * page;
 #ifdef PTHREAD_STACK_MIN
-        if (wanted < size_t(PTHREAD_STACK_MIN)) wanted = size_t(PTHREAD_STACK_MIN);
+        wanted = std::max(wanted, static_cast<size_t>(PTHREAD_STACK_MIN));
 #endif
-        pthread_attr_setstacksize(&attributes, wanted);
+        configured = pthread_attr_setstacksize(&attributes, wanted);
+    }
+    if (configured != 0)
+    {
+        pthread_attr_destroy(&attributes);
+        return false;
     }
     auto* start = new ThreadStart{ body, argument, name };
     pthread_t thread{};
@@ -446,6 +501,11 @@ bool platform::StartThread(void (*body)(void*), void* argument, size_t stackByte
     if (made != 0)
     {
         delete start;
+#if defined(__APPLE__)
+        // Darwin's default stacks are smaller than the runtime's explicit
+        // requests. Report the failure before running code on an unsafe stack.
+        return false;
+#else
         // A smaller stack is worth trying before giving up: a device short of
         // address space would rather have the thread than the headroom.
         pthread_t fallback{};
@@ -456,6 +516,7 @@ bool platform::StartThread(void (*body)(void*), void* argument, size_t stackByte
             return false;
         }
         pthread_detach(fallback);
+#endif
     }
     return true;
 }

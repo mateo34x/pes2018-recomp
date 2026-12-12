@@ -1,7 +1,6 @@
 #include "guest_memory.h"
 #include <initializer_list>
 #include "log.h"
-#include <ppc_config.h>
 
 #ifdef _WIN32
 #  error "the shared-bank memory model (one bank at 0x80000000/0xA0000000/0xC0000000) is POSIX-only so far"
@@ -17,6 +16,10 @@
 #  ifndef MEM_PRESERVE_PLACEHOLDER
 #    define MEM_PRESERVE_PLACEHOLDER 0x00000002
 #  endif
+#elif defined(__APPLE__)
+#  include "ios/host_memory.h"
+#  include <cstdlib>
+#  include <unistd.h>
 #else
 #  include <sys/mman.h>
 #  include <unistd.h>
@@ -42,8 +45,7 @@ bool guest::Commit(uint32_t address, uint32_t size)
     return VirtualAlloc(g_base + address, size, MEM_COMMIT, PAGE_READWRITE) != nullptr;
 #else
     // The reservation is already mapped read/write; pages are backed on touch.
-    (void)address; (void)size;
-    return true;
+    return g_base && uint64_t(address) + size <= kSpace;
 #endif
 }
 
@@ -139,6 +141,23 @@ namespace
                g_virtualAlloc2(nullptr, g_base + apertureEnd, size_t(kSpace - apertureEnd),
                                MEM_RESERVE | MEM_REPLACE_PLACEHOLDER, PAGE_NOACCESS, nullptr, 0);
     }
+#elif defined(__APPLE__)
+    ios_host::AddressSpace g_darwinSpace;
+
+    bool ReserveSpace(const char* privateDirectory)
+    {
+        const auto error = g_darwinSpace.Reserve(privateDirectory ? privateDirectory : std::getenv("TMPDIR"));
+        if (error)
+        {
+            LOGE("Darwin guest memory reservation failed (%d)", error.value());
+            return false;
+        }
+        g_base = g_darwinSpace.Base();
+        return true;
+    }
+
+    // AddressSpace installs all three alias views as part of its reservation.
+    bool MapPhysicalAperture() { return true; }
 #else
     bool ReserveSpace()
     {
@@ -194,15 +213,33 @@ namespace
 #endif
 }
 
-uint8_t* guest::Initialise()
+uint8_t* guest::Initialise(ImageLayout image, const char* privateDirectory)
 {
+    if (g_base)
+    {
+        LOGE("guest memory is already initialised");
+        return nullptr;
+    }
+    const uint64_t imageEnd = uint64_t(image.base) + image.imageBytes;
+    const uint64_t tableEnd = kFuncTableBase + uint64_t(image.codeBytes) * 2;
+    if (image.base < kCachedBase || !image.imageBytes || imageEnd > kHeapBase ||
+        !image.codeBytes || tableEnd > kFarBase)
+    {
+        LOGE("guest image or function table does not fit the address space");
+        return nullptr;
+    }
 #ifndef _WIN32
-    // Worth a line: an Android 15 device has 16 KB pages, everything else
-    // has 4 KB, and the difference decides whether memory protection can
-    // work at the granularity the renderer wants (gpu/memory_watch.h).
+    // The host page size determines the granularity available to the renderer.
+    // Both Android and Darwin can use 16 KiB pages.
     LOGI("host pages are %ld bytes", sysconf(_SC_PAGESIZE));
 #endif
-    if (!ReserveSpace())
+#if defined(__APPLE__)
+    const bool reserved = ReserveSpace(privateDirectory);
+#else
+    (void)privateDirectory;
+    const bool reserved = ReserveSpace();
+#endif
+    if (!reserved)
     {
         LOGE("could not reserve %llu bytes of address space", (unsigned long long)kSpace);
         return nullptr;
@@ -212,20 +249,18 @@ uint8_t* guest::Initialise()
     if (!MapPhysicalAperture())
     {
         LOGE("could not alias the physical aperture at %08X", kApertureBase);
+#if !defined(_WIN32) && !defined(__APPLE__)
+        munmap(g_base, kSpace);
+        g_base = nullptr;
+#endif
         return nullptr;
     }
 
-    const uint32_t funcTableBase = kFuncTableBase;
-    const uint32_t funcTableSize = uint32_t(PPC_CODE_SIZE * 2);
-
-    static_assert(PPC_IMAGE_BASE + PPC_IMAGE_SIZE <= kHeapBase,
-                  "the heap must start above the image");
-    static_assert(kFuncTableBase + PPC_CODE_SIZE * 2 <= kFarBase,
-                  "the function lookup table must end below the far heap");
+    const uint32_t funcTableSize = image.codeBytes * 2;
 
     // The physical bank is a mapping, committed whole already.
-    if (!Commit(uint32_t(PPC_IMAGE_BASE), uint32_t(PPC_IMAGE_SIZE)) ||
-        !Commit(funcTableBase, funcTableSize) ||
+    if (!Commit(image.base, image.imageBytes) ||
+        !Commit(kFuncTableBase, funcTableSize) ||
         !Commit(kHeapBase, kHeapEnd - kHeapBase))
     {
         LOGE("failed to commit guest regions");
@@ -233,8 +268,8 @@ uint8_t* guest::Initialise()
     }
 
     LOGI("guest space at host %p", (void*)g_base);
-    LOGI("  image      %08X..%08X  (%.1f MB)", uint32_t(PPC_IMAGE_BASE), uint32_t(PPC_IMAGE_BASE + PPC_IMAGE_SIZE), PPC_IMAGE_SIZE / 1048576.0);
-    LOGI("  func table %08X..%08X  (%.1f MB)", funcTableBase, funcTableBase + funcTableSize, funcTableSize / 1048576.0);
+    LOGI("  image      %08X..%08X  (%.1f MB)", image.base, uint32_t(imageEnd), image.imageBytes / 1048576.0);
+    LOGI("  func table %08X..%08X  (%.1f MB)", kFuncTableBase, uint32_t(tableEnd), funcTableSize / 1048576.0);
     LOGI("  heap       %08X..%08X  (%.1f MB; the same bank as the physical window)", kHeapBase, kHeapEnd, (kHeapEnd - kHeapBase) / 1048576.0);
     LOGI("  far heap   %08X..%08X  (%.1f MB of address space, backed on touch)", kFarBase, kFarEnd, (kFarEnd - kFarBase) / 1048576.0);
     LOGI("  physical   %08X..%08X  (%.1f MB)", kPhysicalBase, kPhysicalEnd, (kPhysicalEnd - kPhysicalBase) / 1048576.0);
