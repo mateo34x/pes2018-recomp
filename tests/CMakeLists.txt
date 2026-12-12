@@ -200,3 +200,12 @@ if(APPLE OR CMAKE_SYSTEM_NAME STREQUAL "Linux")
     target_include_directories(guest-mapping-test PRIVATE "${PES17_RUNTIME}")
     add_test(NAME guest-mapping COMMAND guest-mapping-test)
 endif()
+
+if(PES_GUEST_FIXTURE_DIR)
+    include("../cmake/PPCFixture.cmake")
+    add_executable(ppc-fixture-test ppc_fixture/main.cpp
+        "${PES17_RUNTIME}/guest_memory.cpp" "${PES17_RUNTIME}/ios/host_memory.cpp")
+    target_link_libraries(ppc-fixture-test PRIVATE pes-ppc-fixture)
+    add_test(NAME ppc-fixture COMMAND ppc-fixture-test)
+    set_tests_properties(ppc-fixture PROPERTIES TIMEOUT 10)
+endif()

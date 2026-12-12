@@ -14,6 +14,10 @@ Se compilaron `XenonRecomp` y `XenonAnalyse` para el host con Clang 19.1.7, y am
 
 Se compilaron los dos shaders de diagnóstico con glslang 15.1.0 para Vulkan 1.1. Se comprobó la sintaxis del C++ del triángulo usando las cabeceras verificadas del release, y la del workflow con actionlint 1.7.12. El script privado aceptó archivos sintéticos con el hash esperado y rechazó un cambio; el empaquetador rechazó un ELF sin dejar un IPA.
 
+## Prueba PowerPC original
+
+La prueba `ppc-fixture` ejecuta la salida real de XenonRecomp dos veces y comprueba el resultado de las instrucciones, incluidas las llamadas mediante la tabla, operaciones de reserva y registros vectoriales altos. GitHub Actions ejecuta esta prueba en macOS ARM64 y también compila sus fuentes para iPhoneOS. La prueba de dispositivo se ejecuta con **Ejecutar prueba recompilada PowerPC**. [Detalles y resultados esperados](IOS_RECOMPILATION.md)
+
 ## iPhone 14
 
 | Etapa | Procedimiento y criterio |

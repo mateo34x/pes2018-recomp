@@ -1,6 +1,15 @@
 cmake_minimum_required(VERSION 3.28)
 project(PES2018iOS LANGUAGES CXX OBJCXX)
 
+file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/VERSION" PES_IOS_VERSION LIMIT_COUNT 1)
+string(REGEX MATCH "^[0-9]+\\.[0-9]+\\.[0-9]+" PES_IOS_SHORT_VERSION "${PES_IOS_VERSION}")
+if(NOT PES_IOS_SHORT_VERSION)
+    message(FATAL_ERROR "Invalid iOS version")
+endif()
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/VERSION")
+configure_file(Info.plist "${CMAKE_CURRENT_BINARY_DIR}/DiagnosticInfo.plist" @ONLY)
+include("../cmake/PPCFixture.cmake")
+
 string(TOLOWER "${CMAKE_OSX_SYSROOT}" ios_sysroot)
 if(NOT CMAKE_SYSTEM_NAME STREQUAL "iOS" OR NOT ios_sysroot MATCHES "iphoneos"
    OR NOT CMAKE_OSX_ARCHITECTURES STREQUAL "arm64")
@@ -48,7 +57,7 @@ add_executable(PES2018-iOS MACOSX_BUNDLE App.mm FileInspection.mm
     ${shaders})
 set_target_properties(PES2018-iOS PROPERTIES
     CXX_STANDARD 20 CXX_STANDARD_REQUIRED YES OBJCXX_STANDARD 20 OBJCXX_STANDARD_REQUIRED YES
-    MACOSX_BUNDLE_INFO_PLIST "${CMAKE_CURRENT_SOURCE_DIR}/Info.plist"
+    MACOSX_BUNDLE_INFO_PLIST "${CMAKE_CURRENT_BINARY_DIR}/DiagnosticInfo.plist"
     XCODE_ATTRIBUTE_CLANG_ENABLE_OBJC_ARC YES
     XCODE_ATTRIBUTE_PRODUCT_BUNDLE_IDENTIFIER "io.github.mateo34x.pes2018ios"
     XCODE_ATTRIBUTE_CODE_SIGNING_ALLOWED NO
@@ -59,7 +68,7 @@ add_library(pes-ios-dispatcher-probe STATIC "../tests/kernel_dispatcher_test.cpp
 target_include_directories(pes-ios-dispatcher-probe PRIVATE "${runtime}")
 target_compile_definitions(pes-ios-dispatcher-probe PRIVATE PES_IOS_REAL_GUEST=1)
 set_target_properties(pes-ios-dispatcher-probe PROPERTIES CXX_STANDARD 20 CXX_STANDARD_REQUIRED YES)
-target_link_libraries(PES2018-iOS PRIVATE pes-ios-dispatcher-probe pes-ios-kernel)
+target_link_libraries(PES2018-iOS PRIVATE pes-ios-dispatcher-probe pes-ppc-fixture pes-ios-kernel)
 
 target_include_directories(PES2018-iOS PRIVATE "${runtime}" "${MOLTENVK_ROOT}/MoltenVK/include")
 target_compile_options(PES2018-iOS PRIVATE "$<$<COMPILE_LANGUAGE:OBJCXX>:-fobjc-arc>")

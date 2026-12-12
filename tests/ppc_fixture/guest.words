@@ -1,0 +1,59 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# Original Xbox 360 PowerPC program. Words are big-endian.
+# Branch operands are relative to the address of each instruction.
+entry:
+    .long 0x7d4802a6    # mflr 10
+    .long 0x38a00007    # li 5, 7
+    .long 0x38c00004    # li 6, 4
+    .long 0x7ca53214    # add 5, 5, 6
+    .long 0x68a50055    # xori 5, 5, 0x55
+    .long 0x2d05005e    # cmpwi 2, 5, 94
+    .long 0x408a0094    # bne 2, .Lfail
+    .long 0x7cc903a6    # mtctr 6
+    .long 0x38e00000    # li 7, 0
+# loop:
+    .long 0x7ce72a14    # add 7, 7, 5
+    .long 0x4200fffc    # bdnz .Lloop
+    .long 0x90e30000    # stw 7, 0(3)
+    .long 0x48000089    # bl .Ldirect
+    .long 0x7d8802a6    # mflr 12
+    .long 0x7c8903a6    # mtctr 4
+    .long 0x4e800421    # bctrl
+    .long 0x90e30004    # stw 7, 4(3)
+    .long 0x3900ffff    # li 8, -1
+    .long 0x39200001    # li 9, 1
+    .long 0x7d084814    # addc 8, 8, 9
+    .long 0x7d080194    # addze 8, 8
+    .long 0x91030008    # stw 8, 8(3)
+    .long 0xc8230010    # lfd 1, 16(3)
+    .long 0xc8430018    # lfd 2, 24(3)
+    .long 0xfc61102a    # fadd 3, 1, 2
+    .long 0xd8630020    # stfd 3, 32(3)
+    .long 0x7d001828    # lwarx 8, 0, 3
+    .long 0x39080001    # addi 8, 8, 1
+    .long 0x7d00192d    # stwcx. 8, 0, 3
+    .long 0x40820038    # bne .Lfail
+    .long 0x7d00192d    # stwcx. 8, 0, 3
+    .long 0x41820030    # beq .Lfail
+    .long 0x39030040    # addi 8, 3, 64
+    .long 0x7c2040ce    # lvx 1, 0, 8
+    .long 0x10410880    # vadduwm 2, 1, 1
+    .long 0x39030050    # addi 8, 3, 80
+    .long 0x7c4041ce    # stvx 2, 0, 8
+    .long 0x102040cb    # lvx128 v65,0,r8
+    .long 0x14210ede    # vor128 v97,v65,v65
+    .long 0x39030060    # addi 8, 3, 96
+    .long 0x102041cf    # stvx128 v97,0,r8
+    .long 0x7d4803a6    # mtlr 10
+    .long 0x4e800020    # blr
+# fail:
+    .long 0x38e0ffff    # li 7, -1
+    .long 0x7d4803a6    # mtlr 10
+    .long 0x4e800020    # blr
+direct:
+    .long 0x38e70013    # addi 7, 7, 19
+    .long 0x4e800020    # blr
+indirect:
+    .long 0x1ce70003    # mulli 7, 7, 3
+    .long 0x38e70002    # addi 7, 7, 2
+    .long 0x4e800020    # blr

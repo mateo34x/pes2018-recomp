@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.0.2-alpha
+
+- Prueba PowerPC original compilada mediante XenonAnalyse, XenonRecomp y Clang. Cubre registros, llamadas, tabla de funciones y operaciones de memoria y reserva.
+- Ejecución automática de la prueba en el host y control para ejecutarla en iPhoneOS.
+- Artefacto de CI identificado por la versión y el commit.
+
 ## 0.0.1-alpha
 
 - Prototipo UIKit iPhoneOS ARM64 con prueba de presentación Vulkan/MoltenVK, audio, multitouch, mando y registro exportable.

@@ -11,7 +11,8 @@ from pathlib import Path
 
 APP = "PES2018-iOS"
 BUNDLE = f"{APP}.app"
-IPA = f"{APP}-0.0.1-alpha-unsigned.ipa"
+VERSION = Path(__file__).with_name("VERSION").read_text(encoding="ascii").strip()
+IPA = f"{APP}-{VERSION}-unsigned.ipa"
 REQUIRED = {APP, "Info.plist", "LICENSE", "triangle.vert.spv", "triangle.frag.spv"}
 ALLOWED = REQUIRED | {"PkgInfo"}
 MINIMUM_IOS = 16 << 16
@@ -67,7 +68,8 @@ def validate(ipa_path):
         require(plist.get("CFBundleExecutable") == APP and plist.get("CFBundlePackageType") == "APPL",
                 "Info.plist no describe la app")
         require(plist.get("CFBundleIdentifier") == "io.github.mateo34x.pes2018ios" and
-                plist.get("CFBundleShortVersionString") == "0.0.1" and
+                plist.get("CFBundleShortVersionString") == VERSION.split("-", 1)[0] and
+                plist.get("PESPortVersion") == VERSION and
                 plist.get("MinimumOSVersion") in {"16.0", "16.0.0"}, "Identidad, versión o versión mínima inesperada")
         require(archive.getinfo(prefix + APP).external_attr >> 16 & 0o111, "El ejecutable no tiene permisos de ejecución")
         for shader in ("triangle.vert.spv", "triangle.frag.spv"):

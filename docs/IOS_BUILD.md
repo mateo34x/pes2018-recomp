@@ -18,9 +18,13 @@ El script comprueba el SDK, prepara SDL3, glslang y el release oficial de Molten
 PES_IOS_MOLTENVK_MODE=moltenvk-source ./ios/build.sh build-ios/source
 ```
 
-El exportador solo admite los archivos del bundle de diagnóstico. Prueba el CRC ZIP, Payload, `Info.plist`, las dos cabeceras SPIR-V, los permisos del ejecutable y sus comandos Mach-O. Exige iPhoneOS ARM64 y deployment 16.0. MoltenVK se enlaza de forma estática, por lo que el bundle solo usa dependencias dinámicas del sistema. La ruta de salida prevista es `build-ios/artifacts/PES2018-iOS-0.0.1-alpha-unsigned.ipa`.
+El exportador solo admite los archivos del bundle de diagnóstico. Prueba el CRC ZIP, Payload, `Info.plist`, las dos cabeceras SPIR-V, los permisos del ejecutable y sus comandos Mach-O. Exige iPhoneOS ARM64 y deployment 16.0. MoltenVK se enlaza de forma estática, por lo que el bundle solo usa dependencias dinámicas del sistema. La ruta de salida prevista es `build-ios/artifacts/PES2018-iOS-0.0.2-alpha-unsigned.ipa`.
 
-El [workflow](../.github/workflows/ios.yml) se dispara al publicar cambios de la rama o mediante **Actions → iOS ARM64 → Run workflow** una vez disponible en la rama predeterminada. También se puede usar `gh workflow run ios.yml --ref ios-development`. En **Artifacts**, descarga `PES2018-iOS-0.0.1-alpha-unsigned` y extrae el IPA. La opción manual `build_moltenvk_from_source` sustituye el paquete oficial por una build de su commit verificado.
+El [workflow](../.github/workflows/ios.yml) se dispara al publicar cambios de la rama o mediante **Actions → iOS ARM64 → Run workflow** una vez disponible en la rama predeterminada. También se puede usar `gh workflow run ios.yml --ref ios-development`. En **Artifacts**, descarga el archivo cuyo nombre incluye la versión y el commit, y extrae el IPA. La opción manual `build_moltenvk_from_source` sustituye el paquete oficial por una build de su commit verificado.
+
+## Base de recompilación pública
+
+El IPA de diagnóstico lleva una prueba PowerPC original generada por XenonRecomp. [Build y resultados esperados](IOS_RECOMPILATION.md)
 
 ## Herramientas abiertas en el host
 

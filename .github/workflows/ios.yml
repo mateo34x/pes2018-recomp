@@ -14,6 +14,8 @@ on:
       - 'ios/**'
       - 'runtime/**'
       - 'tests/**'
+      - 'cmake/PPCFixture.cmake'
+      - 'third_party/XenonRecomp/**'
 
 permissions:
   contents: read
@@ -33,6 +35,12 @@ jobs:
         with:
           path: ${{ runner.temp }}/pes-ios-deps/MoltenVK-ios.tar
           key: mvk-ios-${{ runner.os }}-${{ hashFiles('ios/dependencies.sh') }}
+      - name: Resolve IPA artifact version
+        id: version
+        run: |
+          version="$(cat ios/VERSION)"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "commit=${GITHUB_SHA:0:12}" >> "$GITHUB_OUTPUT"
       - name: Build and validate the iPhoneOS prototype
         env:
           PES_IOS_DEPS: ${{ runner.temp }}/pes-ios-deps
@@ -45,8 +53,8 @@ jobs:
       - name: Upload diagnostics IPA
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: PES2018-iOS-0.0.1-alpha-unsigned
-          path: ${{ runner.temp }}/pes-ios-build/artifacts/PES2018-iOS-0.0.1-alpha-unsigned.ipa
+          name: PES2018-iOS-${{ steps.version.outputs.version }}-${{ steps.version.outputs.commit }}-unsigned
+          path: ${{ runner.temp }}/pes-ios-build/artifacts/PES2018-iOS-${{ steps.version.outputs.version }}-unsigned.ipa
           if-no-files-found: error
       - name: Compile SDL3 for iPhoneOS ARM64
         env:

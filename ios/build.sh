@@ -39,13 +39,23 @@ if [[ "$scope" != sdl ]]; then
         -DENABLE_OPT=OFF -DENABLE_HLSL=OFF -DGLSLANG_TESTS=OFF
     cmake --build "$build/glslang" --target glslang-standalone --parallel
 
+    xenon="$root/third_party/XenonRecomp"
+    cmake -S "$xenon" -B "$build/xenon" -G Ninja -DCMAKE_BUILD_TYPE=Release \
+        -DCMAKE_POLICY_VERSION_MINIMUM=3.5 -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++
+    cmake --build "$build/xenon" --target XenonAnalyse XenonRecomp --parallel
+    python3 "$root/tests/ppc_fixture/generate.py" "$build/ppc-fixture" \
+        "$build/xenon/XenonAnalyse/XenonAnalyse" "$build/xenon/XenonRecomp/XenonRecomp" \
+        "$xenon/XenonUtils/ppc_context.h"
+    fixture="$build/ppc-fixture/generated"
+
     cmake -S "$root/tests" -B "$build/tests" -G Ninja \
+        -DPES_GUEST_FIXTURE_DIR="$fixture" -DCMAKE_CXX_COMPILER=clang++ \
         -DVulkan_INCLUDE_DIR="$molten/MoltenVK/include"
     cmake --build "$build/tests" --parallel
     ctest --test-dir "$build/tests" --output-on-failure
 
     cmake -S "$root/ios" -B "$build/app" "${device_args[@]}" \
-        -DMOLTENVK_ROOT="$molten" -DGLSLANG_VALIDATOR="$build/glslang/StandAlone/glslang"
+        -DMOLTENVK_ROOT="$molten" -DPES_GUEST_FIXTURE_DIR="$fixture" -DGLSLANG_VALIDATOR="$build/glslang/StandAlone/glslang"
     cmake --build "$build/app" --config Release --target PES2018-iOS --parallel
     python3 "$root/ios/package.py" "$build/app/Release-iphoneos/PES2018-iOS.app" "$build/artifacts"
 fi

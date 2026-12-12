@@ -1,6 +1,7 @@
 #include <ppc_recomp_shared.h>
 #include "title.h"
 #include "guest_memory.h"
+#include "guest_functions.h"
 #include "guest.h"
 #include "log.h"
 #include "stutters.h"
@@ -160,24 +161,6 @@ namespace
         }
         LOGI("widescreen: cameras at aspect %.4f", aspect);
     }
-
-    // PPC_CALL_INDIRECT_FUNC (mmio_hook.h) indexes this table by (guest - PPC_CODE_BASE) * 2.
-    size_t BuildFunctionTable()
-    {
-        size_t n = 0;
-        for (const PPCFuncMapping* m = PPCFuncMappings; m->guest != 0 || m->host != nullptr; ++m)
-        {
-            if (!m->host) continue;
-            if (m->guest < PPC_CODE_BASE || m->guest >= PPC_CODE_BASE + PPC_CODE_SIZE)
-            {
-                LOGW("function %08zX outside code range, skipped", m->guest);
-                continue;
-            }
-            *(PPCFunc**)(guest::Base() + guest::FunctionSlotOffset(uint32_t(m->guest), uint32_t(PPC_CODE_BASE))) = m->host;
-            n++;
-        }
-        return n;
-    }
 }
 
 int pes17::Run(int argc, char** argv)
@@ -247,7 +230,7 @@ int pes17::Run(int argc, char** argv)
     Widen();
     watchpoint::Install();
 
-    size_t mapped = BuildFunctionTable();
+    const size_t mapped = guest::InstallFunctionTable(PPCFuncMappings, PPC_CODE_BASE, PPC_CODE_SIZE);
     LOGI("function table: %zu entries", mapped);
 
     crash::RegisterThread("main thread");

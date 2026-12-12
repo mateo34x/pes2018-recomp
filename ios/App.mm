@@ -10,6 +10,7 @@
 #include "ios/triangle.h"
 #include "guest_memory.h"
 #include "platform.h"
+#include "probe.h"
 
 #include <cmath>
 #include <exception>
@@ -21,6 +22,11 @@ int pes_ios_dispatcher_probe(const char* directory);
 namespace
 {
     constexpr int DefaultFPS = 30;
+
+    NSString* PortVersion()
+    {
+        return [NSBundle.mainBundle objectForInfoDictionaryKey:@"PESPortVersion"];
+    }
 
     NSString* DeviceModel()
     {
@@ -109,6 +115,8 @@ namespace
     NSUInteger _frames;
     CFTimeInterval _sampleStart;
     CFTimeInterval _lastFrameReport;
+    dispatch_queue_t _guestDiagnostics;
+    BOOL _ppcFixtureRunning;
     BOOL _firstFrame;
     BOOL _failed;
 }
@@ -120,13 +128,14 @@ namespace
     self.title = @"PES2018-iOS";
     self.view.backgroundColor = UIColor.systemBackgroundColor;
     _targetFPS = DefaultFPS;
+    _guestDiagnostics = dispatch_queue_create("ios.guest-diagnostics", DISPATCH_QUEUE_SERIAL);
 
     NSURL* cache = [NSFileManager.defaultManager URLsForDirectory:NSCachesDirectory inDomains:NSUserDomainMask].firstObject;
     _logURL = [cache URLByAppendingPathComponent:@"pes2018-ios-diagnostico.txt"];
     _log = [NSMutableString string];
     _hardware = Label([NSString stringWithFormat:@"%@ · iOS %@\n%@", DeviceModel(),
                        UIDevice.currentDevice.systemVersion, MemorySummary()]);
-    [self log:[NSString stringWithFormat:@"0.0.1-alpha · %@ · hilos Darwin: %@ · páginas: %zu B",
+    [self log:[NSString stringWithFormat:@"%@ · %@ · hilos Darwin: %@ · páginas: %zu B", PortVersion(),
                _hardware.text, platform::IsMainThread() ? @"principal" : @"secundario", ios_host::AddressSpace::PageSize()]];
 
     UIScrollView* scroll = [UIScrollView new];
@@ -154,7 +163,7 @@ namespace
     ]];
 
     [panel addArrangedSubview:Label(@"Inicio", UIFontTextStyleLargeTitle)];
-    [panel addArrangedSubview:Label(@"0.0.1-alpha · El juego todavía no está disponible en esta compilación.")];
+    [panel addArrangedSubview:Label([NSString stringWithFormat:@"%@ · El juego todavía no está disponible en esta compilación.", PortVersion()])];
     [panel addArrangedSubview:Label(@"Gráficos", UIFontTextStyleTitle2)];
     _surface = [[TriangleView alloc] initWithFrame:CGRectZero];
     _surface.layer.cornerRadius = 12;
@@ -183,6 +192,7 @@ namespace
     [panel addArrangedSubview:_storage];
     [panel addArrangedSubview:Button(@"Probar memoria y almacenamiento", self, @selector(testMemory))];
     [panel addArrangedSubview:Button(@"Probar dispatcher Xbox 360", self, @selector(testDispatcher))];
+    [panel addArrangedSubview:Button(@"Ejecutar prueba recompilada PowerPC", self, @selector(testRecompiledPpc))];
     [panel addArrangedSubview:Button(@"Exportar registro", self, @selector(exportLog:))];
 
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(thermalChanged)
@@ -411,7 +421,7 @@ namespace
     if (running) return;
     running = YES;
     [self log:@"Dispatcher con memoria invitada: iniciando"];
-    dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
+    dispatch_async(_guestDiagnostics, ^{
         int result = -1;
         try { result = pes_ios_dispatcher_probe(NSFileManager.defaultManager.temporaryDirectory.fileSystemRepresentation); }
         catch (...) { result = -2; }
@@ -421,6 +431,26 @@ namespace
                 [NSString stringWithFormat:@"Dispatcher con memoria invitada: FAIL (%d)", result];
             [self log:status];
             [self message:@"Kernel Xbox 360" text:status];
+        });
+    });
+}
+
+- (void)testRecompiledPpc
+{
+    if (_ppcFixtureRunning) return;
+    _ppcFixtureRunning = YES;
+    [self log:@"XenonRecomp · prueba PowerPC original: iniciando"];
+    dispatch_async(_guestDiagnostics, ^{
+        const char* failure = nullptr;
+        try { failure = RunPpcFixture(NSFileManager.defaultManager.temporaryDirectory.fileSystemRepresentation); }
+        catch (...) { failure = "error al preparar el invitado"; }
+        NSString* status = failure
+            ? [NSString stringWithFormat:@"XenonRecomp · prueba PowerPC original: FAIL (%s)", failure]
+            : @"XenonRecomp · prueba PowerPC original: PASS (GPR, FPR, VMX128, LR, CTR, CR, XER, llamadas y reserva atómica).";
+        dispatch_async(dispatch_get_main_queue(), ^{
+            self->_ppcFixtureRunning = NO;
+            [self log:status];
+            [self message:@"XenonRecomp" text:status];
         });
     });
 }
