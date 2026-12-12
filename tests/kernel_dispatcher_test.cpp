@@ -99,6 +99,18 @@ int main()
     if (!preserved) return 20;
     page[0] = 0xA5;
     if (*static_cast<volatile uint8_t*>(page) != 0xA5) return 21;
+    // Synthetic native function dispatch, using the runtime's guest-address table.
+    // This is a hand-written fixture, not XenonRecomp output.
+    using GuestFunction = uint32_t (*)(uint32_t, uint32_t);
+    constexpr uint32_t codeBase = 0x82000000;
+    constexpr uint32_t target = codeBase + 4;
+    const auto slot = guest::FunctionSlotOffset(target, codeBase);
+    if (slot != guest::kFuncTableBase + 8 || !guest::Commit(uint32_t(slot), sizeof(GuestFunction))) return 22;
+    GuestFunction function = +[](uint32_t a, uint32_t b) -> uint32_t { return a * 3u + b; };
+    std::memcpy(guest::Base() + slot, &function, sizeof(function));
+    GuestFunction loaded = nullptr;
+    std::memcpy(&loaded, guest::Base() + slot, sizeof(loaded));
+    if (loaded != function || loaded(7, 9) != 30) return 23;
     std::atomic<uint32_t> counter{0};
     std::thread worker([&] { for (int i = 0; i < 1000; ++i) counter.fetch_add(1); });
     for (int i = 0; i < 1000; ++i) counter.fetch_add(1);
