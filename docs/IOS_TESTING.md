@@ -8,7 +8,7 @@ cmake --build build-tests
 ctest --test-dir build-tests --output-on-failure
 ```
 
-Las cabeceras verificadas de MoltenVK bastan para las pruebas de host. En Linux x86_64 con GCC 14 y CMake 3.31 se ejecutaron 11/11 pruebas: durable, log, BC, volumen, versión, XMP, caché de texturas, claves omitidas, escala dinámica, alias de memoria y metadatos XEX. La prueba de logs se alineó con el prefijo de fecha que ya escribía upstream. La prueba de XEX incluye offsets corruptos y un vector conocido de SHA-256.
+Las cabeceras verificadas de MoltenVK bastan para las pruebas de host. En Linux x86_64 con GCC 14 y CMake 3.31 se ejecutaron 11/11 pruebas: durable, log, BC, volumen, versión, XMP, caché de texturas, claves omitidas, escala dinámica, alias de memoria y metadatos XEX. La prueba de logs se alineó con el prefijo de fecha que ya escribía upstream. La prueba de XEX incluye offsets corruptos y un vector conocido de SHA-256. Las pruebas añadidas después comprueban el dispatcher, los tamaños de pila solicitados y el mapeo del runtime con un diseño sintético. Con ellas se ejecutaron 14/14 pruebas en Linux.
 
 Se compilaron `XenonRecomp` y `XenonAnalyse` para el host con Clang 19.1.7, y ambos mostraron su ayuda al arrancar sin insumos. GCC 14 rechazó agregados anónimos del código vendorizado.
 

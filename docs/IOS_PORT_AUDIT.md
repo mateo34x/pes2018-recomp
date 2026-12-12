@@ -1,6 +1,6 @@
 # Auditoría iOS · 0.0.1-alpha
 
-La base es la rama pública `pes2018` en `821bd80db1f0f71ba15857fe23c83c3bbaa6d522`. El destino `mateo34x/PES2018-iOS` devolvió «Repository not found» por Git y HTTP 404 por la API autenticada. Se conserva la base y su historial GPL-3.0-only en la rama local `ios-development`.
+La base es la rama pública `pes2018` en `821bd80db1f0f71ba15857fe23c83c3bbaa6d522`. El destino es `mateo34x/pes2018-recomp`, cuya rama `pes2018` apunta a la misma base. `ios-development` conserva el historial GPL-3.0-only y los 11 commits iniciales hasta `572fcb5`. [Pull request](https://github.com/mateo34x/pes2018-recomp/pull/1)
 
 ## Superficie de plataforma
 
