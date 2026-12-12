@@ -59,9 +59,10 @@ namespace
         NSUInteger valid = 0;
         NSUInteger unreadable = 0;
         NSFileManager* files = NSFileManager.defaultManager;
+        __block BOOL enumerationFailed = NO;
         NSDirectoryEnumerator<NSURL*>* entries = [files enumeratorAtURL:folder
             includingPropertiesForKeys:@[NSURLIsSymbolicLinkKey] options:NSDirectoryEnumerationSkipsHiddenFiles
-            errorHandler:^BOOL(NSURL*, NSError*) { return NO; }];
+            errorHandler:^BOOL(NSURL*, NSError*) { enumerationFailed = YES; return NO; }];
         for (NSURL* url in entries)
         {
             NSNumber* symbolic = nil;
@@ -76,6 +77,9 @@ namespace
             else
                 ++unreadable;
         }
+        if (enumerationFailed || !entries) return @"No se pudo completar el inventario de la carpeta.";
+        const File artwork([folder URLByAppendingPathComponent:@"nxeart" isDirectory:NO]);
+        const BOOL hasArtwork = artwork.Stat(info);
         NSNumber* freeBytes = nil;
         [[NSURL fileURLWithPath:NSHomeDirectory()] getResourceValue:&freeBytes
             forKey:NSURLVolumeAvailableCapacityKey error:nullptr];
@@ -84,10 +88,10 @@ namespace
             @"no disponible";
         return [NSString stringWithFormat:
             @"XEX2 · Title %08X · Media %08X\nBase %08X · Entrada %08X · Versión XEX %08X\n"
-             "SHA-256: %@\n%@\nCPK legibles: %lu · con error: %lu\nEspacio libre: %@\n%@",
+             "SHA-256: %@\n%@\nCPK legibles: %lu (referencia: 36) · con error: %lu\nnxeart: %@ · espacio libre: %@\n%@",
             metadata.titleId, metadata.mediaId, metadata.imageBase, metadata.entryPoint, metadata.version,
             sha, expected.length ? @"Coincide con el SHA-256 indicado." : @"Sin SHA-256 de referencia.",
-            (unsigned long)valid, (unsigned long)unreadable, capacity,
+            (unsigned long)valid, (unsigned long)unreadable, hasArtwork ? @"legible" : @"ausente", capacity,
             valid ? @"El conjunto requerido de CPK está pendiente de verificación." : @"No se encontró ningún CPK legible."];
     }
 }

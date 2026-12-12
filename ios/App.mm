@@ -106,6 +106,7 @@ namespace
     int _targetFPS;
     NSUInteger _frames;
     CFTimeInterval _sampleStart;
+    CFTimeInterval _lastFrameReport;
     BOOL _firstFrame;
     BOOL _failed;
 }
@@ -212,6 +213,7 @@ namespace
             [self updateFrameLimit];
             [_clock addToRunLoop:NSRunLoop.mainRunLoop forMode:NSRunLoopCommonModes];
             _sampleStart = 0;
+            _lastFrameReport = 0;
             _frames = 0;
             [self log:@"Escena activa"];
         }
@@ -235,7 +237,10 @@ namespace
 - (void)updateFrameLimit
 {
     NSProcessInfoThermalState thermal = NSProcessInfo.processInfo.thermalState;
-    _clock.preferredFramesPerSecond = thermal >= NSProcessInfoThermalStateSerious ? 30 : _targetFPS;
+    int limit = _targetFPS;
+    if (thermal == NSProcessInfoThermalStateCritical) limit = 15;
+    else if (thermal == NSProcessInfoThermalStateSerious) limit = 30;
+    _clock.preferredFramesPerSecond = limit;
 }
 
 - (void)thermalChanged
@@ -297,6 +302,11 @@ namespace
             {
                 _graphics.text = [NSString stringWithFormat:@"MoltenVK · %.1f FPS de presentación · límite %ld",
                     _frames / (tick.timestamp - _sampleStart), (long)_clock.preferredFramesPerSecond];
+                if (!_lastFrameReport || tick.timestamp - _lastFrameReport >= 15)
+                {
+                    [self log:_graphics.text];
+                    _lastFrameReport = tick.timestamp;
+                }
                 _frames = 0;
                 _sampleStart = tick.timestamp;
             }
