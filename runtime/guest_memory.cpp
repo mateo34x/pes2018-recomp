@@ -17,6 +17,10 @@
 #  ifndef MEM_PRESERVE_PLACEHOLDER
 #    define MEM_PRESERVE_PLACEHOLDER 0x00000002
 #  endif
+#elif defined(__APPLE__)
+#  include "ios/host_memory.h"
+#  include <cstdlib>
+#  include <unistd.h>
 #else
 #  include <sys/mman.h>
 #  include <unistd.h>
@@ -139,6 +143,23 @@ namespace
                g_virtualAlloc2(nullptr, g_base + apertureEnd, size_t(kSpace - apertureEnd),
                                MEM_RESERVE | MEM_REPLACE_PLACEHOLDER, PAGE_NOACCESS, nullptr, 0);
     }
+#elif defined(__APPLE__)
+    ios_host::AddressSpace g_darwinSpace;
+
+    bool ReserveSpace()
+    {
+        const auto error = g_darwinSpace.Reserve(std::getenv("TMPDIR"));
+        if (error)
+        {
+            LOGE("Darwin guest memory reservation failed (%d)", error.value());
+            return false;
+        }
+        g_base = g_darwinSpace.Base();
+        return true;
+    }
+
+    // AddressSpace installs all three alias views as part of its reservation.
+    bool MapPhysicalAperture() { return true; }
 #else
     bool ReserveSpace()
     {
@@ -197,9 +218,8 @@ namespace
 uint8_t* guest::Initialise()
 {
 #ifndef _WIN32
-    // Worth a line: an Android 15 device has 16 KB pages, everything else
-    // has 4 KB, and the difference decides whether memory protection can
-    // work at the granularity the renderer wants (gpu/memory_watch.h).
+    // The host page size determines the granularity available to the renderer.
+    // Both Android and Darwin can use 16 KiB pages.
     LOGI("host pages are %ld bytes", sysconf(_SC_PAGESIZE));
 #endif
     if (!ReserveSpace())

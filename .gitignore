@@ -109,3 +109,21 @@ rad_installer.exe
 /iso/
 /work/
 /log/
+
+# iOS build products and private inputs
+/build-ios/
+/private-inputs/
+/private-build/
+*.ipa
+*.cpk
+*.so
+*.mobileprovision
+*.p12
+*.stfs
+EDIT00000000
+DpFileList.bin
+tu0000000E_00000000
+nr_spirv_seed.bin
+nr_pipeline_recipes*.bin
+nativerender_recipes.bin
+nativerender_pipelines.bin
