@@ -25,10 +25,11 @@ int main()
     Put(bytes, 0x2c, 0x82000000);
     Put(bytes, 0x30, 0x12345678);
     Put(bytes, 0x34, 0x11);
+    Put(bytes, 0x38, 0x10);
     Put(bytes, 0x3c, 0x76543210);
     install::xex::Info info;
-    if (!install::xex::ReadInfo(bytes, info)) return 1;
-    if (info.titleId != 0x76543210 || info.mediaId != 0x12345678 || info.version != 0x11 ||
+    if (!install::xex::ReadInfo(std::span<const uint8_t>(bytes).first(0x48), info)) return 1;
+    if (info.titleId != 0x76543210 || info.mediaId != 0x12345678 || info.version != 0x11 || info.baseVersion != 0x10 ||
         info.entryPoint != 0x82123456 || info.imageBase != 0x82000000) return 2;
     Put(bytes, 0x1c, 0xfffffffc);
     if (install::xex::ReadInfo(bytes, info)) return 3;

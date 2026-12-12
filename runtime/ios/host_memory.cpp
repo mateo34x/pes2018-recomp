@@ -8,9 +8,34 @@
 #include <string>
 #include <sys/mman.h>
 #include <unistd.h>
+#if defined(__APPLE__)
+#include <TargetConditionals.h>
+#include <mach/mach.h>
+#if TARGET_OS_IOS
+#include <os/proc.h>
+#endif
+#endif
 
 namespace ios_host
 {
+#if defined(__APPLE__)
+    MemoryMetrics ReadMemoryMetrics()
+    {
+        MemoryMetrics metrics{};
+        task_vm_info_data_t info{};
+        mach_msg_type_number_t words = TASK_VM_INFO_COUNT;
+        if (task_info(mach_task_self(), TASK_VM_INFO, reinterpret_cast<task_info_t>(&info), &words) == KERN_SUCCESS)
+        {
+            if (words >= TASK_VM_INFO_REV0_COUNT) metrics.residentBytes = info.resident_size;
+            if (words >= TASK_VM_INFO_REV1_COUNT) metrics.footprintBytes = info.phys_footprint;
+        }
+#if TARGET_OS_IOS
+        metrics.availableBytes = os_proc_available_memory();
+#endif
+        return metrics;
+    }
+#endif
+
     AddressSpace::~AddressSpace()
     {
         if (base_) munmap(base_, AddressSpaceSize);

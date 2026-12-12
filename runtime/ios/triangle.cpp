@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include "triangle.h"
+#include "xenos_probe.h"
+#include "../gpu/vulkan/bindings.h"
 #include "../kernel/durable.h"
 
 #define VK_USE_PLATFORM_METAL_EXT
@@ -12,6 +14,7 @@
 #include <iomanip>
 #include <limits>
 #include <sstream>
+#include <span>
 #include <stdexcept>
 #include <vector>
 
@@ -88,6 +91,7 @@ struct ios_host::Triangle::State
     VkSurfaceKHR surface{};
     VkPhysicalDevice physical{};
     VkPhysicalDeviceProperties properties{};
+    std::string capabilities;
     VkDevice device{};
     VkQueue queue{};
     uint32_t family{};
@@ -100,6 +104,9 @@ struct ios_host::Triangle::State
     VkRenderPass renderPass{};
     VkPipelineLayout layout{};
     VkPipeline pipeline{};
+    VkPipeline xenosPipeline{};
+    bool useXenos = false;
+    std::string xenosError;
     VkExtent2D extent{};
     VkExtent2D requested{};
     bool resize = true;
@@ -130,11 +137,13 @@ struct ios_host::Triangle::State
             if (image.presented) vkDestroySemaphore(device, image.presented, nullptr);
         }
         images.clear();
+        if (xenosPipeline) vkDestroyPipeline(device, xenosPipeline, nullptr);
         if (pipeline) vkDestroyPipeline(device, pipeline, nullptr);
         if (layout) vkDestroyPipelineLayout(device, layout, nullptr);
         if (renderPass) vkDestroyRenderPass(device, renderPass, nullptr);
         if (swapchain) vkDestroySwapchainKHR(device, swapchain, nullptr);
         pipeline = {};
+        xenosPipeline = {};
         layout = {};
         renderPass = {};
         swapchain = {};
@@ -213,11 +222,39 @@ struct ios_host::Triangle::State
                 physical = candidate;
                 family = index;
                 vkGetPhysicalDeviceProperties(physical, &properties);
+                QueryCapabilities(available);
                 vkGetDeviceQueue(device, family, 0, &queue);
                 return;
             }
         }
         throw std::runtime_error("MoltenVK no encontró una cola de gráficos y presentación");
+    }
+
+    void QueryCapabilities(const std::vector<VkExtensionProperties>& available)
+    {
+        VkPhysicalDeviceDescriptorIndexingFeatures indexing{
+            VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_DESCRIPTOR_INDEXING_FEATURES};
+        VkPhysicalDeviceFeatures2 features{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2};
+        if (properties.apiVersion >= VK_API_VERSION_1_2 ||
+            HasExtension(available, VK_EXT_DESCRIPTOR_INDEXING_EXTENSION_NAME))
+            features.pNext = &indexing;
+        vkGetPhysicalDeviceFeatures2(physical, &features);
+
+        VkImageFormatProperties depth{};
+        const bool hasDepth = vkGetPhysicalDeviceImageFormatProperties(
+            physical, VK_FORMAT_D32_SFLOAT, VK_IMAGE_TYPE_2D, VK_IMAGE_TILING_OPTIMAL,
+            VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT, 0, &depth) == VK_SUCCESS;
+        const auto yes = [](VkBool32 value) { return value ? "sí" : "no"; };
+        std::ostringstream summary;
+        summary << "BC: " << yes(features.features.textureCompressionBC)
+                << " · ASTC: " << yes(features.features.textureCompressionASTC_LDR)
+                << " · geometry: " << yes(features.features.geometryShader)
+                << " · muestreo no uniforme: " << yes(indexing.shaderSampledImageArrayNonUniformIndexing)
+                << " · arrays dinámicos: " << yes(indexing.runtimeDescriptorArray)
+                << " · D32: " << yes(hasDepth)
+                << " · D32 MSAA 4x: " << yes(hasDepth && (depth.sampleCounts & VK_SAMPLE_COUNT_4_BIT))
+                << " · muestreadores por etapa: " << properties.limits.maxPerStageDescriptorSamplers;
+        capabilities = summary.str();
     }
 
     void CreateCommands()
@@ -311,7 +348,8 @@ struct ios_host::Triangle::State
         Check(vkCreateRenderPass(device, &pass, nullptr, &renderPass), "vkCreateRenderPass");
     }
 
-    void CreatePipeline()
+    void BuildPipeline(std::span<const uint32_t> vertexWords, std::span<const uint32_t> fragmentWords,
+                       VkPipeline& output)
     {
         struct ShaderModules
         {
@@ -323,12 +361,12 @@ struct ios_host::Triangle::State
             }
         } shaders{device};
 
-        const std::array names{"triangle.vert.spv", "triangle.frag.spv"};
+        const std::array code{vertexWords, fragmentWords};
         const std::array stages{VK_SHADER_STAGE_VERTEX_BIT, VK_SHADER_STAGE_FRAGMENT_BIT};
         std::array<VkPipelineShaderStageCreateInfo, 2> stageInfo{};
-        for (size_t i = 0; i < names.size(); ++i)
+        for (size_t i = 0; i < code.size(); ++i)
         {
-            const auto words = ShaderWords(resources / names[i]);
+            const auto words = code[i];
             VkShaderModuleCreateInfo module{VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO};
             module.codeSize = words.size() * sizeof(uint32_t);
             module.pCode = words.data();
@@ -338,9 +376,6 @@ struct ios_host::Triangle::State
             stageInfo[i].module = shaders.modules[i];
             stageInfo[i].pName = "main";
         }
-
-        const VkPipelineLayoutCreateInfo layoutInfo{VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO};
-        Check(vkCreatePipelineLayout(device, &layoutInfo, nullptr, &layout), "vkCreatePipelineLayout");
 
         const VkPipelineVertexInputStateCreateInfo vertex{VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO};
         VkPipelineInputAssemblyStateCreateInfo assembly{VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO};
@@ -375,7 +410,33 @@ struct ios_host::Triangle::State
         info.pColorBlendState = &blend;
         info.layout = layout;
         info.renderPass = renderPass;
-        Check(vkCreateGraphicsPipelines(device, cache, 1, &info, nullptr, &pipeline), "vkCreateGraphicsPipelines");
+        Check(vkCreateGraphicsPipelines(device, cache, 1, &info, nullptr, &output), "vkCreateGraphicsPipelines");
+    }
+
+    void CreatePipeline()
+    {
+        const VkPushConstantRange pixel{
+            VK_SHADER_STAGE_FRAGMENT_BIT, vk::bindings::kPixelPushOffset, vk::bindings::kPixelPushBytes};
+        VkPipelineLayoutCreateInfo layoutInfo{VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO};
+        layoutInfo.pushConstantRangeCount = 1;
+        layoutInfo.pPushConstantRanges = &pixel;
+        Check(vkCreatePipelineLayout(device, &layoutInfo, nullptr, &layout), "vkCreatePipelineLayout");
+        const auto vertex = ShaderWords(resources / "triangle.vert.spv");
+        BuildPipeline(vertex, ShaderWords(resources / "triangle.frag.spv"), pipeline);
+        xenosError.clear();
+        try
+        {
+            const auto guestShader = TranslateColorProbe();
+            if (!guestShader.ok) throw std::runtime_error(guestShader.error);
+            BuildPipeline(vertex, guestShader.spirv, xenosPipeline);
+        }
+        catch (const std::exception& error)
+        {
+            if (xenosPipeline) vkDestroyPipeline(device, xenosPipeline, nullptr);
+            xenosPipeline = {};
+            useXenos = false;
+            xenosError = error.what();
+        }
         SaveCache();
     }
 
@@ -497,7 +558,20 @@ struct ios_host::Triangle::State
         pass.clearValueCount = 1;
         pass.pClearValues = &clear;
         vkCmdBeginRenderPass(commands, &pass, VK_SUBPASS_CONTENTS_INLINE);
-        vkCmdBindPipeline(commands, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline);
+        vkCmdBindPipeline(commands, VK_PIPELINE_BIND_POINT_GRAPHICS, useXenos ? xenosPipeline : pipeline);
+        if (useXenos)
+        {
+            struct PixelState
+            {
+                uint32_t alphaFunction;
+                float alphaReference;
+                float colorScale;
+                uint32_t gammaTarget;
+            } state{7, 0.0f, 1.0f, 0};
+            static_assert(sizeof(PixelState) == vk::bindings::kPixelPushBytes);
+            vkCmdPushConstants(commands, layout, VK_SHADER_STAGE_FRAGMENT_BIT,
+                               vk::bindings::kPixelPushOffset, sizeof(state), &state);
+        }
         vkCmdDraw(commands, 3, 1, 0, 0);
         vkCmdEndRenderPass(commands);
         Check(vkEndCommandBuffer(commands), "vkEndCommandBuffer");
@@ -554,3 +628,15 @@ void ios_host::Triangle::Suspend()
 {
     Check(vkDeviceWaitIdle(state_->device), "vkDeviceWaitIdle");
 }
+
+std::string ios_host::Triangle::UseXenosFragment(bool enabled)
+{
+    if (enabled && !state_->xenosPipeline)
+        return state_->xenosError.empty() ? "Pipeline todavía no preparado" : state_->xenosError;
+    state_->useXenos = enabled;
+    return {};
+}
+
+bool ios_host::Triangle::UsingXenosFragment() const { return state_->useXenos; }
+
+std::string ios_host::Triangle::Capabilities() const { return state_->capabilities; }

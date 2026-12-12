@@ -5,6 +5,8 @@
 - Prueba PowerPC original compilada mediante XenonAnalyse, XenonRecomp y Clang. Cubre registros, llamadas, tabla de funciones y operaciones de memoria y reserva.
 - Ejecución automática de la prueba en el host y control para ejecutarla en iPhoneOS.
 - Artefacto de CI identificado por la versión y el commit.
+- Pipeline opcional de fragmento Xenos con SPIR-V generado por el traductor compartido.
+- Conversión PCM 5.1 compartida, métricas de memoria Darwin y lectura XEX por bloques.
 
 ## 0.0.1-alpha
 

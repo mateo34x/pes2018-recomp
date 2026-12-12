@@ -16,14 +16,14 @@ namespace
     constexpr uint32_t kImageBase = 0x00010201;
     constexpr uint32_t kExecutionInfo = 0x00040006;
 
-    uint32_t Be32(const std::vector<uint8_t>& d, size_t at)
+    uint32_t Be32(std::span<const uint8_t> d, size_t at)
     {
         return uint32_t(d[at]) << 24 | uint32_t(d[at + 1]) << 16 | uint32_t(d[at + 2]) << 8 | d[at + 3];
     }
     uint16_t Be16(const std::vector<uint8_t>& d, size_t at) { return uint16_t(d[at] << 8 | d[at + 1]); }
 
     // Each optional header is a key and either a value or a data offset.
-    bool HeaderCount(const std::vector<uint8_t>& file, size_t& count)
+    bool HeaderCount(std::span<const uint8_t> file, size_t& count)
     {
         if (file.size() < 0x18 || std::memcmp(file.data(), "XEX2", 4) != 0) return false;
         count = Be32(file, 0x14);
@@ -39,7 +39,7 @@ namespace
     }
 }
 
-bool install::xex::ReadInfo(const std::vector<uint8_t>& file, Info& info)
+bool install::xex::ReadInfo(std::span<const uint8_t> file, Info& info)
 {
     size_t count = 0;
     if (!HeaderCount(file, count)) return false;
@@ -57,6 +57,7 @@ bool install::xex::ReadInfo(const std::vector<uint8_t>& file, Info& info)
             if (found || value > file.size() || file.size() - value < 24) return false;
             parsed.mediaId = Be32(file, value);
             parsed.version = Be32(file, size_t(value) + 4);
+            parsed.baseVersion = Be32(file, size_t(value) + 8);
             parsed.titleId = Be32(file, size_t(value) + 12);
             found = true;
             break;

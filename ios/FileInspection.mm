@@ -3,6 +3,8 @@
 #include "install/crypto.h"
 #include "install/xex.h"
 
+#include <algorithm>
+#include <array>
 #include <cerrno>
 #include <cstring>
 #include <exception>
@@ -41,20 +43,44 @@ namespace
         if (!xex.Stat(info)) return @"No se puede leer default.xex. Selecciona la carpeta que lo contiene.";
         if (info.st_size != expectedSize) return @"El tamaño de default.xex difiere del perfil preliminar.";
 
-        std::vector<uint8_t> bytes(expectedSize);
-        if (!xex.Read(bytes.data(), bytes.size()) || !xex.Stat(info) || info.st_size != expectedSize)
-            return @"No se pudo leer el ejecutable completo.";
-
+        // The optional headers for the supported profile fit in the first
+        // block. Hash the rest with the same buffer to avoid retaining the XEX.
+        std::array<uint8_t, 64 * 1024> bytes;
+        if (!xex.Read(bytes.data(), bytes.size())) return @"No se pudo leer la cabecera XEX2.";
         install::xex::Info metadata;
-        if (!install::xex::ReadInfo(bytes, metadata)) return @"La cabecera XEX2 es inválida.";
+        if (!install::xex::ReadInfo(bytes, metadata))
+            return @"La cabecera XEX2 es inválida o excede el límite de lectura de metadatos.";
         install::crypto::Sha256 hash;
         hash.Update(bytes.data(), bytes.size());
+        for (size_t left = expectedSize - bytes.size(); left;)
+        {
+            const size_t length = std::min(left, bytes.size());
+            if (!xex.Read(bytes.data(), length)) return @"No se pudo leer el ejecutable completo.";
+            hash.Update(bytes.data(), length);
+            left -= length;
+        }
+        struct stat after{};
+        if (!xex.Stat(after) || after.st_size != info.st_size ||
+            after.st_mtimespec.tv_sec != info.st_mtimespec.tv_sec ||
+            after.st_mtimespec.tv_nsec != info.st_mtimespec.tv_nsec ||
+            after.st_ctimespec.tv_sec != info.st_ctimespec.tv_sec ||
+            after.st_ctimespec.tv_nsec != info.st_ctimespec.tv_nsec)
+            return @"El ejecutable cambió durante la verificación.";
         NSString* sha = @(hash.FinalHex().c_str());
-        if (metadata.titleId != 0x4A3007D3 || metadata.mediaId != 0x1CB7BE36 ||
-            metadata.imageBase != 0x82000000 || metadata.entryPoint != 0x824366D8 || metadata.version != 16)
-            return [NSString stringWithFormat:@"La identidad XEX2 difiere del perfil preliminar.\nSHA-256: %@", sha];
+        NSString* identity = [NSString stringWithFormat:
+            @"XEX2 · Title %08X · Media %08X\nBase %08X · Entrada %08X · Versión XEX %u · Base %u",
+            metadata.titleId, metadata.mediaId, metadata.imageBase, metadata.entryPoint,
+            metadata.version, metadata.baseVersion];
         if (expected.length && ![expected.lowercaseString isEqualToString:sha])
-            return [NSString stringWithFormat:@"El SHA-256 difiere del esperado.\nSHA-256: %@", sha];
+            return [NSString stringWithFormat:@"%@\nEl SHA-256 difiere del esperado.\nSHA-256: %@", identity, sha];
+
+        NSString* profile = @"Identidad de cabecera coherente con el perfil upstream.";
+        if (metadata.titleId != 0x4A3007D3 || metadata.mediaId != 0x1CB7BE36 ||
+            metadata.imageBase != 0x82000000 || metadata.entryPoint != 0x824366D8)
+            profile = @"La identidad XEX2 difiere del perfil upstream.";
+        else if (metadata.version != 16)
+            profile = [NSString stringWithFormat:@"El perfil upstream declara versión XEX 16. Este archivo declara %u.",
+                                                 metadata.version];
 
         NSUInteger valid = 0;
         NSUInteger unreadable = 0;
@@ -87,10 +113,9 @@ namespace
             [NSByteCountFormatter stringFromByteCount:freeBytes.longLongValue countStyle:NSByteCountFormatterCountStyleFile] :
             @"no disponible";
         return [NSString stringWithFormat:
-            @"XEX2 · Title %08X · Media %08X\nBase %08X · Entrada %08X · Versión XEX %08X\n"
-             "SHA-256: %@\n%@\nCPK legibles: %lu (referencia: 36) · con error: %lu\nnxeart: %@ · espacio libre: %@\n%@",
-            metadata.titleId, metadata.mediaId, metadata.imageBase, metadata.entryPoint, metadata.version,
-            sha, expected.length ? @"Coincide con el SHA-256 indicado." : @"Sin SHA-256 de referencia.",
+            @"%@\n%@\nSHA-256: %@\n%@\nCPK legibles: %lu (referencia: 36) · con error: %lu\n"
+             "nxeart: %@ · espacio libre: %@\n%@",
+            identity, profile, sha, expected.length ? @"Coincide con el SHA-256 indicado." : @"Sin SHA-256 de referencia.",
             (unsigned long)valid, (unsigned long)unreadable, hasArtwork ? @"legible" : @"ausente", capacity,
             valid ? @"El conjunto requerido de CPK está pendiente de verificación." : @"No se encontró ningún CPK legible."];
     }

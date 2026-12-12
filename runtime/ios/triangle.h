@@ -19,7 +19,11 @@ namespace ios_host
 
         bool Draw(uint32_t width, uint32_t height);
         void Suspend();
+        // Selects the translated pixel pipeline after a successful first frame.
+        std::string UseXenosFragment(bool enabled);
+        bool UsingXenosFragment() const;
         std::string DeviceDescription() const;
+        std::string Capabilities() const;
     private:
         struct State;
         std::unique_ptr<State> state_;

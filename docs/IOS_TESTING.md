@@ -18,6 +18,10 @@ Se compilaron los dos shaders de diagnóstico con glslang 15.1.0 para Vulkan 1.1
 
 La prueba `ppc-fixture` ejecuta la salida real de XenonRecomp dos veces y comprueba el resultado de las instrucciones, incluidas las llamadas mediante la tabla, operaciones de reserva y registros vectoriales altos. GitHub Actions ejecuta esta prueba en macOS ARM64 y también compila sus fuentes para iPhoneOS. La prueba de dispositivo se ejecuta con **Ejecutar prueba recompilada PowerPC**. [Detalles y resultados esperados](IOS_RECOMPILATION.md)
 
+## Traductor Xenos y cuadros PCM
+
+`xenos-color-probe` valida la traducción de un fragmento original con un interpolador de entrada y una salida de color. En el iPhone, alterna los dos fragmentos y observa el cambio del triángulo y el registro Vulkan. `pcm-frame` comprueba los 1.536 floats de un cuadro 5.1, incluido el orden de canales y la entrada big-endian sin alinear.
+
 ## iPhone 14
 
 | Etapa | Procedimiento y criterio |

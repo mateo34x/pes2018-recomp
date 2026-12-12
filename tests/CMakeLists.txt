@@ -209,3 +209,12 @@ if(PES_GUEST_FIXTURE_DIR)
     add_test(NAME ppc-fixture COMMAND ppc-fixture-test)
     set_tests_properties(ppc-fixture PROPERTIES TIMEOUT 10)
 endif()
+
+add_executable(xenos-color-probe-test xenos_color_probe_test.cpp
+    "${PES17_RUNTIME}/gpu/vulkan/shader_translator.cpp" "${PES17_RUNTIME}/gpu/vulkan/spirv.cpp")
+target_include_directories(xenos-color-probe-test PRIVATE "${PES17_RUNTIME}")
+add_test(NAME xenos-color-probe COMMAND xenos-color-probe-test)
+
+add_executable(pcm-frame-test pcm_frame_test.cpp)
+target_include_directories(pcm-frame-test PRIVATE "${PES17_RUNTIME}")
+add_test(NAME pcm-frame COMMAND pcm-frame-test)

@@ -8,6 +8,14 @@
 
 int main()
 {
+#if defined(__APPLE__)
+    const auto metrics = ios_host::ReadMemoryMetrics();
+    if (!metrics.residentBytes || !metrics.footprintBytes)
+    {
+        std::fprintf(stderr, "Missing Darwin process memory metrics\n");
+        return 8;
+    }
+#endif
     char path[] = "/tmp/pes-ios-memory.XXXXXX";
     if (!mkdtemp(path)) { std::perror("mkdtemp"); return 1; }
     struct RemoveDirectory

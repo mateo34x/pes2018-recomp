@@ -8,6 +8,7 @@
 // machines advance inside it and a silent run must still finish its sounds.
 #include <ppc_recomp_shared.h>
 #include "audio.h"
+#include "pcm_frame.h"
 #include "../diagnostics.h"
 #include "../env.h"
 #include "../guest.h"
@@ -39,11 +40,11 @@ namespace
 {
     using Clock = std::chrono::steady_clock;
 
-    constexpr uint32_t kFrequency = 48000;
-    constexpr uint32_t kChannels = 6;
-    constexpr uint32_t kSamplesPerChannel = 256;
-    constexpr uint32_t kFrameFloats = kChannels * kSamplesPerChannel;
-    constexpr uint32_t kFrameBytes = kFrameFloats * sizeof(float);
+    constexpr auto kFrequency = apu::pcm::Frequency;
+    constexpr auto kChannels = apu::pcm::Channels;
+    constexpr auto kSamplesPerChannel = apu::pcm::SamplesPerChannel;
+    constexpr auto kFrameFloats = apu::pcm::FrameFloats;
+    constexpr auto kFrameBytes = apu::pcm::FrameBytes;
     constexpr auto     kFrameInterval = std::chrono::microseconds(5333);
 
     // Queue bounds on the host side, in frames of 5.333 ms.
@@ -278,22 +279,14 @@ void apu::audio::SubmitFrame(uint32_t handle, uint32_t samplesGuestAddress)
 {
     const uint32_t i = handle & 0xFFFF;
     if ((handle & 0xFFFF0000u) != kHandleTag || i >= kMaxClients || !samplesGuestAddress) return;
+    if (!guest::Base() || uint64_t(samplesGuestAddress) + kFrameBytes > 0x100000000ull) return;
     g_frames++;
 #ifdef PES17_ANDROID
     if (!g_outputOpen) return;
     if (android::audio::QueuedFrames() > kHighWaterFrames) { g_dropped++; return; }
     {
-        // Six planes of 256 big-endian floats to interleaved host floats,
-        // the same conversion the SDL path makes; the sink folds them down.
-        const uint32_t* in = reinterpret_cast<const uint32_t*>(guest::Base() + samplesGuestAddress);
         alignas(16) float out[kFrameFloats];
-        for (uint32_t s = 0; s < kSamplesPerChannel; s++)
-            for (uint32_t c = 0; c < kChannels; c++)
-            {
-                uint32_t bits; std::memcpy(&bits, &in[c * kSamplesPerChannel + s], 4);
-                bits = __builtin_bswap32(bits);
-                std::memcpy(&out[s * kChannels + c], &bits, 4);
-            }
+        pcm::Interleave(std::span<const uint8_t, kFrameBytes>(guest::Base() + samplesGuestAddress, kFrameBytes), out);
         android::audio::Write(out, kSamplesPerChannel);
     }
     return;
@@ -304,16 +297,8 @@ void apu::audio::SubmitFrame(uint32_t handle, uint32_t samplesGuestAddress)
     const int queued = SDL_GetAudioStreamQueued(g_stream);
     if (queued > int(kHighWaterFrames * kFrameBytes)) { g_dropped++; return; }
 
-    // Six planes of 256 big-endian floats to interleaved host floats.
-    const uint32_t* in = reinterpret_cast<const uint32_t*>(guest::Base() + samplesGuestAddress);
     alignas(16) float out[kFrameFloats];
-    for (uint32_t s = 0; s < kSamplesPerChannel; s++)
-        for (uint32_t c = 0; c < kChannels; c++)
-        {
-            uint32_t bits; std::memcpy(&bits, &in[c * kSamplesPerChannel + s], 4);
-            bits = __builtin_bswap32(bits);
-            std::memcpy(&out[s * kChannels + c], &bits, 4);
-        }
+    pcm::Interleave(std::span<const uint8_t, kFrameBytes>(guest::Base() + samplesGuestAddress, kFrameBytes), out);
     if (!SDL_PutAudioStreamData(g_stream, out, int(kFrameBytes)))
     {
         static bool warned = false;

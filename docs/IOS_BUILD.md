@@ -40,6 +40,8 @@ Este comando se comprobó con Clang 19 en Linux y no lee un XEX. El modo upstrea
 
 ## Insumos locales
 
+[Verificación privada de fragmentos y cabecera desde iPhone](IOS_PRIVATE_BUILD.md).
+
 Selecciona una carpeta local en **Archivos del juego**. Puedes comparar `default.xex` con un SHA-256 obtenido de una fuente local de confianza. El selector abre y verifica la carpeta; el resultado enumera los CPK legibles y la presencia de `nxeart`. Se cierra el acceso concedido al terminar la lectura. El prototipo conserva solo el resultado en pantalla y registra el fin de la inspección sin rutas ni huellas.
 
 Para verificar la integridad de la copia antes de usarla con herramientas privadas, conserva los recursos y un manifiesto JSON fuera del checkout. El manifiesto asigna rutas relativas, como `default.xex` y cada ruta CPK, a sus respectivos hashes SHA-256 de 64 dígitos. Debe representar una copia de confianza previamente comprobada. Usa permisos locales restringidos.

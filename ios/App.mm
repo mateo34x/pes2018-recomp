@@ -14,7 +14,6 @@
 
 #include <cmath>
 #include <exception>
-#include <mach/mach.h>
 #include <sys/utsname.h>
 
 int pes_ios_dispatcher_probe(const char* directory);
@@ -37,13 +36,11 @@ namespace
     NSString* MemorySummary()
     {
         auto totalMiB = NSProcessInfo.processInfo.physicalMemory / (1024 * 1024);
-        task_vm_info_data_t vm{};
-        mach_msg_type_number_t count = TASK_VM_INFO_COUNT;
-        kern_return_t result = task_info(mach_task_self(), TASK_VM_INFO, reinterpret_cast<task_info_t>(&vm), &count);
-        if (result != KERN_SUCCESS || count < TASK_VM_INFO_REV1_COUNT)
+        const auto memory = ios_host::ReadMemoryMetrics();
+        if (!memory.footprintBytes)
             return [NSString stringWithFormat:@"RAM física: %llu MiB", (unsigned long long)totalMiB];
         return [NSString stringWithFormat:@"RAM física: %llu MiB · huella de la app: %llu MiB",
-                (unsigned long long)totalMiB, (unsigned long long)(vm.phys_footprint / (1024 * 1024))];
+                (unsigned long long)totalMiB, (unsigned long long)(memory.footprintBytes / (1024 * 1024))];
     }
 
     UILabel* Label(NSString* text, UIFontTextStyle style = UIFontTextStyleBody)
@@ -117,6 +114,8 @@ namespace
     CFTimeInterval _lastFrameReport;
     dispatch_queue_t _guestDiagnostics;
     BOOL _ppcFixtureRunning;
+    BOOL _xenosFragment;
+    BOOL _pendingXenosPresent;
     BOOL _firstFrame;
     BOOL _failed;
 }
@@ -172,6 +171,7 @@ namespace
     [panel addArrangedSubview:_surface];
     _graphics = Label(@"Preparando MoltenVK…");
     [panel addArrangedSubview:_graphics];
+    [panel addArrangedSubview:Button(@"Cambiar fragmento GLSL / Xenos", self, @selector(toggleXenosFragment))];
     UISegmentedControl* cap = [[UISegmentedControl alloc] initWithItems:@[@"30 FPS", @"60 FPS"]];
     cap.accessibilityLabel = @"Límite de FPS del diagnóstico";
     cap.selectedSegmentIndex = 0;
@@ -300,10 +300,22 @@ namespace
                 _renderer = std::make_unique<ios_host::Triangle>((__bridge const void*)layer,
                     NSBundle.mainBundle.resourceURL.fileSystemRepresentation, cache.fileSystemRepresentation);
                 [self log:[NSString stringWithFormat:@"MoltenVK inicializado · %@", @(_renderer->DeviceDescription().c_str())]];
+                [self log:[NSString stringWithFormat:@"Capacidades GPU · %@", @(_renderer->Capabilities().c_str())]];
             }
             if (_renderer->Draw(uint32_t(size.width), uint32_t(size.height)))
             {
                 ++_frames;
+                if (_xenosFragment && !_renderer->UsingXenosFragment())
+                {
+                    _xenosFragment = NO;
+                    _pendingXenosPresent = NO;
+                    [self log:@"El swapchain reconstruido volvió al fragmento GLSL"];
+                }
+                if (_pendingXenosPresent)
+                {
+                    _pendingXenosPresent = NO;
+                    [self log:@"Xenos → SPIR-V · presentación aceptada por Vulkan"];
+                }
                 if (!_firstFrame)
                 {
                     _firstFrame = YES;
@@ -334,6 +346,26 @@ namespace
     NSString* status = [NSString stringWithFormat:@"Toques simultáneos: %lu · %@",
                         (unsigned long)_surface.touchCount, input];
     if (![_input.text isEqualToString:status]) _input.text = status;
+}
+
+- (void)toggleXenosFragment
+{
+    if (!_renderer)
+    {
+        [self message:@"Vulkan" text:@"Espera a que se inicialice el renderer."];
+        return;
+    }
+    const auto error = _renderer->UseXenosFragment(!_xenosFragment);
+    if (!error.empty())
+    {
+        NSString* status = [NSString stringWithFormat:@"Xenos → SPIR-V: %s", error.c_str()];
+        [self log:status];
+        [self message:@"Fragmento Xenos" text:status];
+        return;
+    }
+    _xenosFragment = !_xenosFragment;
+    _pendingXenosPresent = _xenosFragment;
+    if (!_xenosFragment) [self log:@"Fragmento GLSL seleccionado"];
 }
 
 - (void)testAudio

@@ -50,6 +50,8 @@ add_executable(PES2018-iOS MACOSX_BUNDLE App.mm FileInspection.mm
     "${runtime}/platform.cpp"
     "${runtime}/ios/host_memory.cpp"
     "${runtime}/ios/triangle.cpp"
+    "${runtime}/gpu/vulkan/shader_translator.cpp"
+    "${runtime}/gpu/vulkan/spirv.cpp"
     "${runtime}/install/xex.cpp"
     "${runtime}/install/crypto.cpp"
     "${runtime}/kernel/durable.cpp"

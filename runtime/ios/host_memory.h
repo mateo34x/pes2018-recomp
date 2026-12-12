@@ -7,6 +7,15 @@
 namespace ios_host
 {
     inline constexpr uint64_t AddressSpaceSize = 1ull << 32;
+#if defined(__APPLE__)
+    struct MemoryMetrics
+    {
+        uint64_t residentBytes;
+        uint64_t footprintBytes;
+        uint64_t availableBytes;  // iOS' estimate of how much this process can allocate
+    };
+    MemoryMetrics ReadMemoryMetrics();
+#endif
 
     // Owns the 32-bit guest range. The three bank windows share their backing.
     class AddressSpace
