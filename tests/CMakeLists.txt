@@ -23,6 +23,7 @@ if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
 endif()
 
 set(PES17_RUNTIME "${CMAKE_CURRENT_SOURCE_DIR}/../runtime")
+find_package(Threads REQUIRED)
 
 # bc_decoder.cpp includes <vulkan/vulkan.h> for the format constants it answers
 # with. It opens no device and calls into no driver, so the headers are all it
@@ -116,7 +117,6 @@ if(NOT WIN32)
         "${CMAKE_CURRENT_SOURCE_DIR}/texture_store_test.cpp"
         "${PES17_RUNTIME}/gpu/vulkan/texture_store.cpp")
     target_include_directories(texture-store-test PRIVATE "${PES17_RUNTIME}")
-    find_package(Threads REQUIRED)
     target_link_libraries(texture-store-test PRIVATE Threads::Threads)
     add_test(NAME texture-store COMMAND texture-store-test)
 endif()
@@ -172,7 +172,6 @@ add_executable(xex-info-test
 target_include_directories(xex-info-test PRIVATE "${PES17_RUNTIME}")
 add_test(NAME xex-info COMMAND xex-info-test)
 
-find_package(Threads REQUIRED)
 add_executable(kernel-dispatcher-test
     kernel_dispatcher_test.cpp
     "${PES17_RUNTIME}/kernel/clock.cpp"

@@ -223,7 +223,7 @@ uint8_t* guest::Initialise(ImageLayout image, const char* privateDirectory)
     const uint64_t imageEnd = uint64_t(image.base) + image.imageBytes;
     const uint64_t tableEnd = kFuncTableBase + uint64_t(image.codeBytes) * 2;
     if (image.base < kCachedBase || !image.imageBytes || imageEnd > kHeapBase ||
-        !image.codeBytes || (image.codeBytes % 4) || tableEnd > kFarBase)
+        !image.codeBytes || tableEnd > kFarBase)
     {
         LOGE("guest image or function table does not fit the address space");
         return nullptr;
