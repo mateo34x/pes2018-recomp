@@ -417,7 +417,7 @@ namespace
         catch (...) { result = -2; }
         dispatch_async(dispatch_get_main_queue(), ^{
             running = NO;
-            NSString* status = result == 0 ? @"Dispatcher con memoria invitada: PASS (eventos, semáforos, handles, temporizadores, mutex, esperas, big-endian, alias y atómicas de host)." :
+            NSString* status = result == 0 ? @"Dispatcher con memoria invitada: PASS (eventos, semáforos, handles, temporizadores, mutex, esperas, big-endian, alias, protección de página y atómicas de host)." :
                 [NSString stringWithFormat:@"Dispatcher con memoria invitada: FAIL (%d)", result];
             [self log:status];
             [self message:@"Kernel Xbox 360" text:status];
