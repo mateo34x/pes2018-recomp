@@ -20,6 +20,10 @@
 #include <execinfo.h>
 #endif
 #include <pthread.h>
+#if defined(__APPLE__)
+#include <pthread/qos.h>
+#endif
+#include <limits>
 #include <sched.h>
 #include <sys/resource.h>
 #if defined(__ANDROID__)
@@ -467,16 +471,28 @@ bool platform::StartThread(void (*body)(void*), void* argument, size_t stackByte
 {
     pthread_attr_t attributes;
     if (pthread_attr_init(&attributes) != 0) return false;
-    pthread_attr_setdetachstate(&attributes, PTHREAD_CREATE_DETACHED);
-    if (stackBytes)
+    int configured = pthread_attr_setdetachstate(&attributes, PTHREAD_CREATE_DETACHED);
+    if (!configured && stackBytes)
     {
-        // Rounded up to a page, and never below what the platform insists on.
-        const size_t page = size_t(sysconf(_SC_PAGESIZE));
-        size_t wanted = (stackBytes + page - 1) & ~(page - 1);
+        // The guest stack lives inside the host stack. Check the requested
+        // size before rounding and use whole host pages.
+        const long hostPage = sysconf(_SC_PAGESIZE);
+        const size_t page = hostPage > 0 ? static_cast<size_t>(hostPage) : 0;
+        if (!page || stackBytes > std::numeric_limits<size_t>::max() - (page - 1))
+        {
+            pthread_attr_destroy(&attributes);
+            return false;
+        }
+        size_t wanted = ((stackBytes + page - 1) / page) * page;
 #ifdef PTHREAD_STACK_MIN
-        if (wanted < size_t(PTHREAD_STACK_MIN)) wanted = size_t(PTHREAD_STACK_MIN);
+        wanted = std::max(wanted, static_cast<size_t>(PTHREAD_STACK_MIN));
 #endif
-        pthread_attr_setstacksize(&attributes, wanted);
+        configured = pthread_attr_setstacksize(&attributes, wanted);
+    }
+    if (configured != 0)
+    {
+        pthread_attr_destroy(&attributes);
+        return false;
     }
     auto* start = new ThreadStart{ body, argument, name };
     pthread_t thread{};
@@ -485,6 +501,11 @@ bool platform::StartThread(void (*body)(void*), void* argument, size_t stackByte
     if (made != 0)
     {
         delete start;
+#if defined(__APPLE__)
+        // Darwin's default stacks are smaller than the runtime's explicit
+        // requests. Report the failure before running code on an unsafe stack.
+        return false;
+#else
         // A smaller stack is worth trying before giving up: a device short of
         // address space would rather have the thread than the headroom.
         pthread_t fallback{};
@@ -495,6 +516,7 @@ bool platform::StartThread(void (*body)(void*), void* argument, size_t stackByte
             return false;
         }
         pthread_detach(fallback);
+#endif
     }
     return true;
 }

@@ -4,6 +4,7 @@
 #else
 #include "../../ppc/ppc_recomp_shared.h"
 #endif
+#include "dispatcher_services.h"
 #include "physical.h"
 #include "durable.h"
 #include "../guest.h"
@@ -20,13 +21,9 @@ namespace kernel
     struct DelayCounts { uint64_t sleeps = 0, sleptNs = 0, yields = 0; };
     DelayCounts& ThreadDelays();
 
-    // The threads blocked in a kernel wait, and on what: for the watchdog.
-    void ReportWaits();
-
     void Initialise(const std::filesystem::path& gameRoot);
     const std::filesystem::path& GameRoot();
 
-    uint32_t AllocateGuest(uint32_t size, uint32_t alignment = 16);
     uint32_t AllocatePhysical(uint32_t size, uint32_t alignment = 4096);
     // False when `address` is not the start of a live allocation.
     bool     FreeGuest(uint32_t address);
@@ -60,12 +57,6 @@ namespace kernel
     // A fresh id from the same sequence guest threads draw on, for a host
     // thread that runs guest code (the audio worker).
     uint32_t NewThreadId();
-
-    // The kernel publishes a small block of clock values the title reads directly
-    // rather than through a call. It arrives as a data import, which nothing
-    // resolves, so it has to be created and kept ticking here. 100ns ticks since
-    // 1601-01-01, the epoch the console reports.
-    uint64_t SystemTime100ns();
 
     void InstallTimeStampBundle();
     // Every data import still holding its import record after the two above:

@@ -19,13 +19,6 @@
 #include "trace.h"
 #include "window_trace.h"
 
-uint64_t kernel::SystemTime100ns()
-{
-    using namespace std::chrono;
-    auto now = system_clock::now().time_since_epoch();
-    return uint64_t(duration_cast<nanoseconds>(now).count() / 100) + 116444736000000000ull;
-}
-
 PPC_FUNC(__imp__KeGetCurrentProcessType) { ctx.r3.u64 = 1; }   // title
 
 PPC_FUNC(__imp__XexCheckExecutablePrivilege) { ctx.r3.u64 = 0; }

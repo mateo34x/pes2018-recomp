@@ -1,7 +1,7 @@
 #include <atomic>
 #include "objects.h"
 #include "window_trace.h"
-#include "kernel.h"
+#include "dispatcher_services.h"
 #include "../guest.h"
 #include "../log.h"
 #include "../crash.h"
@@ -139,12 +139,23 @@ namespace
         std::condition_variable wake;
         struct Entry { std::weak_ptr<Timer> timer; uint64_t generation; uint32_t periodMs; };
         std::multimap<Clock::time_point, Entry> due;
-        bool started = false;
+        bool stopping = false;
+        std::thread worker;
+
+        ~TimerQueue()
+        {
+            {
+                std::lock_guard held(lock);
+                stopping = true;
+            }
+            wake.notify_one();
+            if (worker.joinable()) worker.join();
+        }
 
         void Run()
         {
             std::unique_lock held(lock);
-            for (;;)
+            while (!stopping)
             {
                 if (due.empty()) { wake.wait(held); continue; }
                 const auto first = due.begin();
@@ -175,11 +186,7 @@ namespace
                  uint64_t generation, uint32_t periodMs)
         {
             std::lock_guard held(lock);
-            if (!started)
-            {
-                started = true;
-                std::thread([this] { Run(); }).detach();
-            }
+            if (!worker.joinable()) worker = std::thread([this] { Run(); });
             due.emplace(when, Entry{ timer, generation, periodMs });
             wake.notify_one();
         }
@@ -272,6 +279,7 @@ int32_t kernel::Mutant::Release()
 uint32_t kernel::Wait(Dispatcher* const* objects, uint32_t count, bool all,
                       const int64_t* timeout100ns)
 {
+    if (!objects || !count) return X_STATUS_INVALID_PARAMETER;
     Clock::time_point deadline;
     const bool timed = DeadlineFor(timeout100ns, deadline);
     const uintptr_t me = CurrentThread();

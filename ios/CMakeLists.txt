@@ -27,6 +27,14 @@ set_source_files_properties(${shaders} "${MOLTENVK_ROOT}/LICENSE"
     PROPERTIES MACOSX_PACKAGE_LOCATION Resources)
 
 set(runtime "${CMAKE_CURRENT_SOURCE_DIR}/../runtime")
+# Compile the same dispatcher that the guest runtime uses for iPhoneOS.
+# The standalone app can build this subset without an executable image.
+add_library(pes-ios-kernel STATIC
+    "${runtime}/kernel/clock.cpp"
+    "${runtime}/kernel/objects.cpp"
+    "${runtime}/kernel/window_trace.cpp")
+set_target_properties(pes-ios-kernel PROPERTIES CXX_STANDARD 20 CXX_STANDARD_REQUIRED YES)
+
 add_executable(PES2018-iOS MACOSX_BUNDLE App.mm FileInspection.mm
     "${runtime}/platform.cpp"
     "${runtime}/ios/host_memory.cpp"
@@ -44,6 +52,7 @@ set_target_properties(PES2018-iOS PROPERTIES
     XCODE_ATTRIBUTE_CODE_SIGNING_ALLOWED NO
     XCODE_ATTRIBUTE_CODE_SIGNING_REQUIRED NO
     XCODE_ATTRIBUTE_TARGETED_DEVICE_FAMILY 1)
+add_dependencies(PES2018-iOS pes-ios-kernel)
 target_include_directories(PES2018-iOS PRIVATE "${runtime}" "${MOLTENVK_ROOT}/MoltenVK/include")
 target_compile_options(PES2018-iOS PRIVATE "$<$<COMPILE_LANGUAGE:OBJCXX>:-fobjc-arc>")
 target_link_options(PES2018-iOS PRIVATE "LINKER:-ObjC")

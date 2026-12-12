@@ -171,3 +171,24 @@ add_executable(xex-info-test
     "${PES17_RUNTIME}/install/crypto.cpp")
 target_include_directories(xex-info-test PRIVATE "${PES17_RUNTIME}")
 add_test(NAME xex-info COMMAND xex-info-test)
+
+find_package(Threads REQUIRED)
+add_executable(kernel-dispatcher-test
+    kernel_dispatcher_test.cpp
+    "${PES17_RUNTIME}/kernel/clock.cpp"
+    "${PES17_RUNTIME}/kernel/objects.cpp"
+    "${PES17_RUNTIME}/kernel/window_trace.cpp")
+target_include_directories(kernel-dispatcher-test PRIVATE "${PES17_RUNTIME}")
+target_link_libraries(kernel-dispatcher-test PRIVATE Threads::Threads)
+add_test(NAME kernel-dispatcher COMMAND kernel-dispatcher-test)
+set_tests_properties(kernel-dispatcher PROPERTIES TIMEOUT 10)
+
+if(APPLE OR CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    add_executable(platform-thread-test
+        platform_thread_test.cpp
+        "${PES17_RUNTIME}/platform.cpp")
+    target_include_directories(platform-thread-test PRIVATE "${PES17_RUNTIME}")
+    target_link_libraries(platform-thread-test PRIVATE Threads::Threads ${CMAKE_DL_LIBS})
+    add_test(NAME platform-thread COMMAND platform-thread-test)
+    set_tests_properties(platform-thread PROPERTIES TIMEOUT 10)
+endif()
