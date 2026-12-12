@@ -16,6 +16,8 @@
 #include <mach/mach.h>
 #include <sys/utsname.h>
 
+int pes_ios_dispatcher_probe();
+
 namespace
 {
     constexpr int DefaultFPS = 30;
@@ -180,6 +182,7 @@ namespace
     _storage = Label(@"Memoria virtual y escritura en el directorio temporal.");
     [panel addArrangedSubview:_storage];
     [panel addArrangedSubview:Button(@"Probar memoria y almacenamiento", self, @selector(testMemory))];
+    [panel addArrangedSubview:Button(@"Probar dispatcher Xbox 360", self, @selector(testDispatcher))];
     [panel addArrangedSubview:Button(@"Exportar registro", self, @selector(exportLog:))];
 
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(thermalChanged)
@@ -400,6 +403,26 @@ namespace
                                   @"La reserva existe, pero no comparten datos los tres alias.";
     }
     [self log:_storage.text];
+}
+
+- (void)testDispatcher
+{
+    static BOOL running = NO;
+    if (running) return;
+    running = YES;
+    [self log:@"Dispatcher sintético: iniciando"];
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
+        int result = -1;
+        try { result = pes_ios_dispatcher_probe(); }
+        catch (...) { result = -2; }
+        dispatch_async(dispatch_get_main_queue(), ^{
+            running = NO;
+            NSString* status = result == 0 ? @"Dispatcher sintético: PASS (eventos, semáforos, handles, temporizadores, mutex y esperas)." :
+                [NSString stringWithFormat:@"Dispatcher sintético: FAIL (%d)", result];
+            [self log:status];
+            [self message:@"Kernel Xbox 360" text:status];
+        });
+    });
 }
 
 - (void)chooseFolder
