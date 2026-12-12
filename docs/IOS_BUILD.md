@@ -1,0 +1,42 @@
+# Compilación iPhoneOS
+
+## Prototipo público
+
+El proyecto CMake en `ios/` compila una app UIKit con Objective-C++ y C++20 para iPhoneOS ARM64. El deployment target elegido es iOS 16.0. La build de diagnóstico funciona sin JIT, entitlements adicionales, binarios Android ni archivos del juego.
+
+En macOS con Xcode que incluya un SDK iPhoneOS 26 o posterior, CMake 3.28+, Ninja, Git y Python 3.11+:
+
+```bash
+xcodebuild -version
+xcrun --sdk iphoneos --show-sdk-version
+./ios/build.sh
+```
+
+El script comprueba el SDK, prepara SDL3, glslang y el release oficial de MoltenVK, compila las pruebas de host y SDL3 estático, y construye el bundle Release. SDL3 se compila como dependencia para el runtime; UIKit y GameController proporcionan la interfaz y la entrada del prototipo. Para usar la compilación oficial desde fuentes:
+
+```bash
+PES_IOS_MOLTENVK_MODE=moltenvk-source ./ios/build.sh build-ios-source
+```
+
+El exportador solo admite los archivos del bundle de diagnóstico. Prueba el CRC ZIP, Payload, `Info.plist`, las dos cabeceras SPIR-V, los permisos del ejecutable y sus comandos Mach-O. Exige iPhoneOS ARM64 y deployment 16.0. MoltenVK se enlaza de forma estática, por lo que el bundle solo usa dependencias dinámicas del sistema. La ruta de salida prevista es `build-ios/artifacts/PES2018-iOS-0.0.1-alpha-unsigned.ipa`.
+
+El [workflow](../.github/workflows/ios.yml) se dispara al publicar cambios de la rama o mediante **Actions → iOS ARM64 → Run workflow** una vez disponible en la rama predeterminada. También se puede usar `gh workflow run ios.yml --ref ios-development`. En **Artifacts**, descarga `PES2018-iOS-0.0.1-alpha-unsigned` y extrae el IPA. La opción manual `build_moltenvk_from_source` sustituye el paquete oficial por una build de su commit verificado.
+
+## Insumos locales
+
+Selecciona una carpeta local en **Archivos del juego**. Puedes comparar `default.xex` con un SHA-256 obtenido de una fuente local de confianza. El selector abre y verifica la carpeta; el resultado enumera los CPK legibles y la presencia de `nxeart`. Se cierra el acceso concedido al terminar la lectura. El prototipo conserva solo el resultado en pantalla y registra el fin de la inspección sin rutas ni huellas.
+
+Para verificar la integridad de la copia antes de usarla con herramientas privadas, conserva los recursos y un manifiesto JSON fuera del checkout. El manifiesto asigna rutas relativas, como `default.xex` y cada ruta CPK, a sus respectivos hashes SHA-256 de 64 dígitos. Debe representar una copia de confianza previamente comprobada. Usa permisos locales restringidos.
+
+```bash
+python3 tools/ios_verify_inputs.py /ruta/privada/disco /ruta/privada/sha256.json
+```
+
+El verificador abre los archivos en su ubicación original y no crea copias. Los archivos de juego, hashes privados, title updates y resultados derivados quedan fuera del runner público y sus artefactos. No hay un workflow privado de generación de código de juego en esta entrega.
+
+## Instalación cuando exista el IPA
+
+- **SideStore.** Guarda el IPA en Archivos. Completa la configuración oficial de SideStore, activa la conexión local que indique esa versión y selecciona el IPA con **My Apps → +**. SideStore lo firma con el certificado personal y gestiona su renovación. [SideStore](https://sidestore.io/)
+- **LiveContainer.** Instala la versión oficial compatible con el iOS del dispositivo. Desde LiveContainer, pulsa **+**, selecciona el IPA y abre la app desde la lista. La ruta de firma y las restricciones de lanzamiento dependen de la versión de LiveContainer e iOS. Empieza por SideStore para medir el comportamiento nativo y compara LiveContainer después. [LiveContainer](https://livecontainer.github.io/docs/installation)
+
+Todavía no se ha probado ninguna instalación en el iPhone 14 ni en la versión de iOS solicitada.
