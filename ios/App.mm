@@ -16,7 +16,7 @@
 #include <mach/mach.h>
 #include <sys/utsname.h>
 
-int pes_ios_dispatcher_probe();
+int pes_ios_dispatcher_probe(const char* directory);
 
 namespace
 {
@@ -410,15 +410,15 @@ namespace
     static BOOL running = NO;
     if (running) return;
     running = YES;
-    [self log:@"Dispatcher sintético: iniciando"];
+    [self log:@"Dispatcher con memoria invitada: iniciando"];
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
         int result = -1;
-        try { result = pes_ios_dispatcher_probe(); }
+        try { result = pes_ios_dispatcher_probe(NSFileManager.defaultManager.temporaryDirectory.fileSystemRepresentation); }
         catch (...) { result = -2; }
         dispatch_async(dispatch_get_main_queue(), ^{
             running = NO;
-            NSString* status = result == 0 ? @"Dispatcher sintético: PASS (eventos, semáforos, handles, temporizadores, mutex y esperas)." :
-                [NSString stringWithFormat:@"Dispatcher sintético: FAIL (%d)", result];
+            NSString* status = result == 0 ? @"Dispatcher con memoria invitada: PASS (eventos, semáforos, handles, temporizadores, mutex, esperas, big-endian, alias y atómicas de host)." :
+                [NSString stringWithFormat:@"Dispatcher con memoria invitada: FAIL (%d)", result];
             [self log:status];
             [self message:@"Kernel Xbox 360" text:status];
         });
