@@ -7,6 +7,8 @@
 #include "guest_memory.h"
 #include <atomic>
 #include <cstring>
+#include <sys/mman.h>
+#include <unistd.h>
 #endif
 
 #include <array>
@@ -84,6 +86,19 @@ int main()
     if (physical[4] != 0 || physical[5] != 0 || physical[6] != 0 || physical[7] != 1) return 12;
     event->Reset();
     if (physical[7] != 0) return 13;
+    // Exercise host page protection on an isolated far-heap page.
+    const long pageSize = sysconf(_SC_PAGESIZE);
+    if (pageSize <= 0 || pageSize > 65536) return 15;
+    auto* page = guest::Base() + guest::kFarBase;
+    if (reinterpret_cast<uintptr_t>(page) % size_t(pageSize)) return 16;
+    if (!guest::Commit(guest::kFarBase, uint32_t(pageSize))) return 17;
+    page[0] = 0x5A;
+    if (mprotect(page, size_t(pageSize), PROT_READ) != 0) return 18;
+    const bool preserved = *static_cast<volatile uint8_t*>(page) == 0x5A;
+    if (mprotect(page, size_t(pageSize), PROT_READ | PROT_WRITE) != 0) return 19;
+    if (!preserved) return 20;
+    page[0] = 0xA5;
+    if (*static_cast<volatile uint8_t*>(page) != 0xA5) return 21;
     std::atomic<uint32_t> counter{0};
     std::thread worker([&] { for (int i = 0; i < 1000; ++i) counter.fetch_add(1); });
     for (int i = 0; i < 1000; ++i) counter.fetch_add(1);
