@@ -145,8 +145,7 @@ struct ios_host::Triangle::State
         auto available = EnumerateAll<VkExtensionProperties>([](auto* count, auto* data) {
             return vkEnumerateInstanceExtensionProperties(nullptr, count, data);
         });
-        const std::array extensions{VK_KHR_SURFACE_EXTENSION_NAME, VK_EXT_METAL_SURFACE_EXTENSION_NAME,
-                                    VK_KHR_PORTABILITY_ENUMERATION_EXTENSION_NAME};
+        std::vector extensions{VK_KHR_SURFACE_EXTENSION_NAME, VK_EXT_METAL_SURFACE_EXTENSION_NAME};
         for (const auto* extension : extensions)
             if (!HasExtension(available, extension)) throw std::runtime_error(extension);
 
@@ -155,8 +154,14 @@ struct ios_host::Triangle::State
         app.apiVersion = VK_API_VERSION_1_1;
         VkInstanceCreateInfo info{VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO};
         info.pApplicationInfo = &app;
-        info.flags = VK_INSTANCE_CREATE_ENUMERATE_PORTABILITY_BIT_KHR;
-        info.enabledExtensionCount = extensions.size();
+        // Portability enumeration is advertised by the Vulkan loader.
+        // Statically linked MoltenVK can enumerate directly without it.
+        if (HasExtension(available, VK_KHR_PORTABILITY_ENUMERATION_EXTENSION_NAME))
+        {
+            extensions.push_back(VK_KHR_PORTABILITY_ENUMERATION_EXTENSION_NAME);
+            info.flags = VK_INSTANCE_CREATE_ENUMERATE_PORTABILITY_BIT_KHR;
+        }
+        info.enabledExtensionCount = static_cast<uint32_t>(extensions.size());
         info.ppEnabledExtensionNames = extensions.data();
         Check(vkCreateInstance(&info, nullptr, &instance), "vkCreateInstance");
         auto createSurface = reinterpret_cast<PFN_vkCreateMetalSurfaceEXT>(
