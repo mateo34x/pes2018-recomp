@@ -22,7 +22,9 @@
 #include <pthread.h>
 #include <sched.h>
 #include <sys/resource.h>
+#if defined(__ANDROID__)
 #include <sys/system_properties.h>
+#endif
 #include <unistd.h>
 #endif
 
@@ -165,6 +167,38 @@ void* platform::Symbol(void* library, const char* name)
 #else
 
 void platform::Initialise() {}
+
+#if defined(__APPLE__)
+uint32_t platform::ThreadId()
+{
+    uint64_t id = 0;
+    pthread_threadid_np(nullptr, &id);
+    return static_cast<uint32_t>(id);
+}
+
+bool platform::IsMainThread() { return pthread_main_np() != 0; }
+void platform::SetThreadName(const char* name) { pthread_setname_np(name); }
+void platform::LowerThreadPriority() { pthread_set_qos_class_self_np(QOS_CLASS_UTILITY, 0); }
+void platform::IdleThreadPriority() { pthread_set_qos_class_self_np(QOS_CLASS_BACKGROUND, 0); }
+
+void platform::SetThreadAffinity(ThreadAffinityRole role)
+{
+    // Darwin assigns cores. QoS describes the work to the scheduler.
+    switch (role)
+    {
+    case ThreadAffinityRole::PrimeCore:
+    case ThreadAffinityRole::PerformanceCore:
+    case ThreadAffinityRole::RenderCore:
+        pthread_set_qos_class_self_np(QOS_CLASS_USER_INITIATED, 0);
+        break;
+    case ThreadAffinityRole::WorkerCore:
+        LowerThreadPriority();
+        break;
+    case ThreadAffinityRole::Default:
+        break;
+    }
+}
+#else
 uint32_t platform::ThreadId() { return uint32_t(gettid()); }
 bool platform::IsMainThread() { return gettid() == getpid(); }
 
@@ -264,12 +298,16 @@ namespace
 
 static bool IsMaliDevice()
 {
+#ifdef __ANDROID__
     static const bool mali = [] {
         char value[PROP_VALUE_MAX] = {};
         __system_property_get("ro.hardware.vulkan", value);
         return std::strcmp(value, "mali") == 0;
     }();
     return mali;
+#else
+    return false;
+#endif
 }
 
 void platform::SetThreadAffinity(ThreadAffinityRole role)
@@ -341,6 +379,7 @@ void platform::SetThreadAffinity(ThreadAffinityRole role)
     }
     sched_setaffinity(0, sizeof(cpu_set_t), &cpuset);
 }
+#endif
 
 #if defined(__ANDROID__)
 // _Unwind_Backtrace is in libgcc/libunwind and is what bionic itself uses.

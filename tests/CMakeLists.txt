@@ -152,3 +152,11 @@ add_executable(dynamic-scale-test
     "${CMAKE_CURRENT_SOURCE_DIR}/dynamic_scale_test.cpp")
 target_include_directories(dynamic-scale-test PRIVATE "${PES17_RUNTIME}")
 add_test(NAME dynamic-scale COMMAND dynamic-scale-test)
+
+if(APPLE OR CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    add_executable(ios-host-memory-test
+        ios_host_memory_test.cpp
+        "${PES17_RUNTIME}/ios/host_memory.cpp")
+    target_include_directories(ios-host-memory-test PRIVATE "${PES17_RUNTIME}")
+    add_test(NAME ios-host-memory COMMAND ios-host-memory-test)
+endif()
