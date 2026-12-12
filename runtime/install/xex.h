@@ -13,6 +13,9 @@ namespace install::xex
     struct Info
     {
         uint32_t titleId = 0;
+        uint32_t mediaId = 0;
+        uint32_t imageBase = 0;
+        uint32_t entryPoint = 0;
         uint32_t version = 0;       // XEX version, 0x0000000A on the disc
     };
 

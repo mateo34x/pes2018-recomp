@@ -12,6 +12,8 @@ namespace
         0x40, 0x58, 0x3F, 0xBB, 0x08, 0x96, 0xBF, 0x91,
     };
     constexpr uint32_t kFileFormatInfo = 0x000003FF;
+    constexpr uint32_t kEntryPoint = 0x00010100;
+    constexpr uint32_t kImageBase = 0x00010201;
     constexpr uint32_t kExecutionInfo = 0x00040006;
 
     uint32_t Be32(const std::vector<uint8_t>& d, size_t at)
@@ -20,26 +22,48 @@ namespace
     }
     uint16_t Be16(const std::vector<uint8_t>& d, size_t at) { return uint16_t(d[at] << 8 | d[at + 1]); }
 
-    // The optional headers, by key: a value, or the offset of the data.
-    bool Headers(const std::vector<uint8_t>& d, std::map<uint32_t, uint32_t>& out)
+    // Each optional header is a key and either a value or a data offset.
+    bool HeaderCount(const std::vector<uint8_t>& file, size_t& count)
     {
-        if (d.size() < 0x18 || std::memcmp(d.data(), "XEX2", 4) != 0) return false;
-        const uint32_t count = Be32(d, 0x14);
-        if (0x18 + size_t(count) * 8 > d.size()) return false;
-        for (uint32_t i = 0; i < count; i++) out[Be32(d, 0x18 + i * 8)] = Be32(d, 0x18 + i * 8 + 4);
+        if (file.size() < 0x18 || std::memcmp(file.data(), "XEX2", 4) != 0) return false;
+        count = Be32(file, 0x14);
+        return count <= (file.size() - 0x18) / 8;
+    }
+
+    bool Headers(const std::vector<uint8_t>& file, std::map<uint32_t, uint32_t>& out)
+    {
+        size_t count = 0;
+        if (!HeaderCount(file, count)) return false;
+        for (size_t i = 0; i < count; i++) out[Be32(file, 0x18 + i * 8)] = Be32(file, 0x1C + i * 8);
         return true;
     }
 }
 
 bool install::xex::ReadInfo(const std::vector<uint8_t>& file, Info& info)
 {
-    std::map<uint32_t, uint32_t> headers;
-    if (!Headers(file, headers)) return false;
-    const auto it = headers.find(kExecutionInfo);
-    if (it == headers.end() || it->second + 24 > file.size()) return false;
-    // { media id, version, base version, title id, ... }
-    info.version = Be32(file, it->second + 4);
-    info.titleId = Be32(file, it->second + 12);
+    size_t count = 0;
+    if (!HeaderCount(file, count)) return false;
+    Info parsed{};
+    bool found = false;
+    for (size_t i = 0; i < count; i++)
+    {
+        const size_t at = 0x18 + i * 8;
+        const uint32_t value = Be32(file, at + 4);
+        switch (Be32(file, at))
+        {
+        case kEntryPoint: parsed.entryPoint = value; break;
+        case kImageBase: parsed.imageBase = value; break;
+        case kExecutionInfo:
+            if (found || value > file.size() || file.size() - value < 24) return false;
+            parsed.mediaId = Be32(file, value);
+            parsed.version = Be32(file, size_t(value) + 4);
+            parsed.titleId = Be32(file, size_t(value) + 12);
+            found = true;
+            break;
+        }
+    }
+    if (!found) return false;
+    info = parsed;
     return true;
 }
 

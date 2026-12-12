@@ -160,3 +160,10 @@ if(APPLE OR CMAKE_SYSTEM_NAME STREQUAL "Linux")
     target_include_directories(ios-host-memory-test PRIVATE "${PES17_RUNTIME}")
     add_test(NAME ios-host-memory COMMAND ios-host-memory-test)
 endif()
+
+add_executable(xex-info-test
+    xex_info_test.cpp
+    "${PES17_RUNTIME}/install/xex.cpp"
+    "${PES17_RUNTIME}/install/crypto.cpp")
+target_include_directories(xex-info-test PRIVATE "${PES17_RUNTIME}")
+add_test(NAME xex-info COMMAND xex-info-test)
