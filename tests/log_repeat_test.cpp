@@ -98,7 +98,7 @@ int main()
                                  std::to_string(lines.size()));
         if (!lines.empty())
         {
-            Check(lines.front().rfind("[w] ", 0) == 0, "the line keeps its level marker");
+            Check(lines.front().find(" [w] case-same:") != std::string::npos, "the line keeps its level marker");
             Check(lines.front().find("×") == std::string::npos, "the first one carries no count");
         }
         if (lines.size() >= 2)
