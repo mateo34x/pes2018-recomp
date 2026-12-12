@@ -67,10 +67,14 @@ add_executable(bc-test
     "${CMAKE_CURRENT_SOURCE_DIR}/bc_decoder_test.cpp"
     "${PES17_RUNTIME}/gpu/vulkan/bc_decoder.cpp")
 target_include_directories(bc-test PRIVATE "${PES17_RUNTIME}")
-if(TARGET Vulkan::Vulkan)
-    target_link_libraries(bc-test PRIVATE Vulkan::Vulkan)
-    target_compile_definitions(bc-test PRIVATE PES17_HAVE_VULKAN=1)
+if(TARGET Vulkan::Headers)
+    target_link_libraries(bc-test PRIVATE Vulkan::Headers)
+elseif(EXISTS "${Vulkan_INCLUDE_DIR}/vulkan/vulkan.h")
+    target_include_directories(bc-test PRIVATE "${Vulkan_INCLUDE_DIR}")
+else()
+    message(FATAL_ERROR "The BC test requires Vulkan headers. Set Vulkan_INCLUDE_DIR.")
 endif()
+target_compile_definitions(bc-test PRIVATE PES17_HAVE_VULKAN=1)
 add_test(NAME bc COMMAND bc-test)
 
 # ---- volume textures -------------------------------------------------------

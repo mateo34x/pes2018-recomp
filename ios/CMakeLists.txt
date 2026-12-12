@@ -47,7 +47,7 @@ target_compile_options(PES2018-iOS PRIVATE "$<$<COMPILE_LANGUAGE:OBJCXX>:-fobjc-
 target_link_options(PES2018-iOS PRIVATE "LINKER:-ObjC")
 target_link_libraries(PES2018-iOS PRIVATE "${mvk_archive}")
 foreach(framework UIKit Foundation QuartzCore Metal CoreGraphics IOSurface AVFoundation
-                  AudioToolbox GameController UniformTypeIdentifiers)
+                  AVFAudio AudioToolbox GameController UniformTypeIdentifiers)
     find_library(${framework}_FRAMEWORK ${framework} REQUIRED)
     target_link_libraries(PES2018-iOS PRIVATE "${${framework}_FRAMEWORK}")
 endforeach()
