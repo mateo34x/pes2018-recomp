@@ -1,0 +1,504 @@
+// SPDX-License-Identifier: GPL-3.0-only
+#import <AVFoundation/AVFoundation.h>
+#import <GameController/GameController.h>
+#import <QuartzCore/CAMetalLayer.h>
+#import <UIKit/UIKit.h>
+#import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
+
+#include "FileInspection.h"
+#include "ios/host_memory.h"
+#include "ios/triangle.h"
+#include "guest_memory.h"
+#include "platform.h"
+
+#include <cmath>
+#include <exception>
+#include <mach/mach.h>
+#include <sys/utsname.h>
+
+namespace
+{
+    constexpr int DefaultFPS = 30;
+
+    NSString* DeviceModel()
+    {
+        utsname info{};
+        return uname(&info) == 0 ? @(info.machine) : @"Desconocido";
+    }
+
+    NSString* MemorySummary()
+    {
+        auto totalMiB = NSProcessInfo.processInfo.physicalMemory / (1024 * 1024);
+        task_vm_info_data_t vm{};
+        mach_msg_type_number_t count = TASK_VM_INFO_COUNT;
+        kern_return_t result = task_info(mach_task_self(), TASK_VM_INFO, reinterpret_cast<task_info_t>(&vm), &count);
+        if (result != KERN_SUCCESS || count < TASK_VM_INFO_REV1_COUNT)
+            return [NSString stringWithFormat:@"RAM física: %llu MiB", (unsigned long long)totalMiB];
+        return [NSString stringWithFormat:@"RAM física: %llu MiB · huella de la app: %llu MiB",
+                (unsigned long long)totalMiB, (unsigned long long)(vm.phys_footprint / (1024 * 1024))];
+    }
+
+    UILabel* Label(NSString* text, UIFontTextStyle style = UIFontTextStyleBody)
+    {
+        UILabel* label = [UILabel new];
+        label.text = text;
+        label.font = [UIFont preferredFontForTextStyle:style];
+        label.adjustsFontForContentSizeCategory = YES;
+        label.numberOfLines = 0;
+        return label;
+    }
+
+    UIButton* Button(NSString* title, id target, SEL action)
+    {
+        UIButton* button = [UIButton buttonWithType:UIButtonTypeSystem];
+        UIButtonConfiguration* config = [UIButtonConfiguration tintedButtonConfiguration];
+        config.title = title;
+        config.contentInsets = NSDirectionalEdgeInsetsMake(10, 14, 10, 14);
+        button.configuration = config;
+        [button addTarget:target action:action forControlEvents:UIControlEventTouchUpInside];
+        return button;
+    }
+}
+
+@interface TriangleView : UIView
+@property(nonatomic, readonly) NSUInteger touchCount;
+@end
+
+@implementation TriangleView {
+    NSMutableSet<UITouch*>* _touches;
+}
++ (Class)layerClass { return CAMetalLayer.class; }
+- (instancetype)initWithFrame:(CGRect)frame
+{
+    if ((self = [super initWithFrame:frame]))
+    {
+        self.multipleTouchEnabled = YES;
+        _touches = [NSMutableSet set];
+        self.backgroundColor = UIColor.blackColor;
+    }
+    return self;
+}
+- (NSUInteger)touchCount { return _touches.count; }
+- (void)touchesBegan:(NSSet<UITouch*>*)touches withEvent:(UIEvent*)event { [_touches unionSet:touches]; }
+- (void)touchesEnded:(NSSet<UITouch*>*)touches withEvent:(UIEvent*)event { [_touches minusSet:touches]; }
+- (void)touchesCancelled:(NSSet<UITouch*>*)touches withEvent:(UIEvent*)event { [_touches minusSet:touches]; }
+@end
+
+@interface DiagnosticController : UIViewController <UIDocumentPickerDelegate>
+- (void)setRenderingActive:(BOOL)active;
+@end
+
+@implementation DiagnosticController {
+    TriangleView* _surface;
+    UILabel* _graphics;
+    UILabel* _input;
+    UILabel* _storage;
+    UILabel* _files;
+    UILabel* _hardware;
+    NSURL* _logURL;
+    NSMutableString* _log;
+    NSString* _expectedHash;
+    std::unique_ptr<ios_host::Triangle> _renderer;
+    CADisplayLink* _clock;
+    AVAudioEngine* _engine;
+    AVAudioPlayerNode* _tone;
+    UIButton* _choose;
+    int _targetFPS;
+    NSUInteger _frames;
+    CFTimeInterval _sampleStart;
+    BOOL _firstFrame;
+    BOOL _failed;
+}
+
+- (void)viewDidLoad
+{
+    [super viewDidLoad];
+    platform::Initialise();
+    self.title = @"PES2018-iOS";
+    self.view.backgroundColor = UIColor.systemBackgroundColor;
+    _targetFPS = DefaultFPS;
+
+    NSURL* cache = [NSFileManager.defaultManager URLsForDirectory:NSCachesDirectory inDomains:NSUserDomainMask].firstObject;
+    _logURL = [cache URLByAppendingPathComponent:@"pes2018-ios-diagnostico.txt"];
+    _log = [NSMutableString string];
+    _hardware = Label([NSString stringWithFormat:@"%@ · iOS %@\n%@", DeviceModel(),
+                       UIDevice.currentDevice.systemVersion, MemorySummary()]);
+    [self log:[NSString stringWithFormat:@"0.0.1-alpha · %@ · hilos Darwin: %@ · páginas: %zu B",
+               _hardware.text, platform::IsMainThread() ? @"principal" : @"secundario", ios_host::AddressSpace::PageSize()]];
+
+    UIScrollView* scroll = [UIScrollView new];
+    scroll.translatesAutoresizingMaskIntoConstraints = NO;
+    [self.view addSubview:scroll];
+    UILayoutGuide* safe = self.view.safeAreaLayoutGuide;
+    [NSLayoutConstraint activateConstraints:@[
+        [scroll.topAnchor constraintEqualToAnchor:safe.topAnchor],
+        [scroll.bottomAnchor constraintEqualToAnchor:safe.bottomAnchor],
+        [scroll.leadingAnchor constraintEqualToAnchor:safe.leadingAnchor],
+        [scroll.trailingAnchor constraintEqualToAnchor:safe.trailingAnchor],
+    ]];
+
+    UIStackView* panel = [UIStackView new];
+    panel.translatesAutoresizingMaskIntoConstraints = NO;
+    panel.axis = UILayoutConstraintAxisVertical;
+    panel.spacing = 12;
+    [scroll addSubview:panel];
+    [NSLayoutConstraint activateConstraints:@[
+        [panel.topAnchor constraintEqualToAnchor:scroll.contentLayoutGuide.topAnchor constant:16],
+        [panel.bottomAnchor constraintEqualToAnchor:scroll.contentLayoutGuide.bottomAnchor constant:-24],
+        [panel.leadingAnchor constraintEqualToAnchor:scroll.contentLayoutGuide.leadingAnchor constant:20],
+        [panel.trailingAnchor constraintEqualToAnchor:scroll.contentLayoutGuide.trailingAnchor constant:-20],
+        [panel.widthAnchor constraintEqualToAnchor:scroll.frameLayoutGuide.widthAnchor constant:-40],
+    ]];
+
+    [panel addArrangedSubview:Label(@"Inicio", UIFontTextStyleLargeTitle)];
+    [panel addArrangedSubview:Label(@"0.0.1-alpha · El juego todavía no está disponible en esta compilación.")];
+    [panel addArrangedSubview:Label(@"Gráficos", UIFontTextStyleTitle2)];
+    _surface = [[TriangleView alloc] initWithFrame:CGRectZero];
+    _surface.layer.cornerRadius = 12;
+    _surface.clipsToBounds = YES;
+    [_surface.heightAnchor constraintEqualToConstant:170].active = YES;
+    [panel addArrangedSubview:_surface];
+    _graphics = Label(@"Preparando MoltenVK…");
+    [panel addArrangedSubview:_graphics];
+    UISegmentedControl* cap = [[UISegmentedControl alloc] initWithItems:@[@"30 FPS", @"60 FPS"]];
+    cap.accessibilityLabel = @"Límite de FPS del diagnóstico";
+    cap.selectedSegmentIndex = 0;
+    [cap addTarget:self action:@selector(changeFPS:) forControlEvents:UIControlEventValueChanged];
+    [panel addArrangedSubview:cap];
+    [panel addArrangedSubview:Label(@"Controles y audio", UIFontTextStyleTitle2)];
+    _input = Label(@"Toca el triángulo con varios dedos o conecta un mando.");
+    [panel addArrangedSubview:_input];
+    [panel addArrangedSubview:Button(@"Reproducir tono", self, @selector(testAudio))];
+    [panel addArrangedSubview:Label(@"Archivos del juego", UIFontTextStyleTitle2)];
+    _choose = Button(@"Examinar carpeta de Archivos", self, @selector(chooseFolder));
+    [panel addArrangedSubview:_choose];
+    _files = Label(@"Comprobación local de la cabecera XEX2 y los archivos CPK.");
+    [panel addArrangedSubview:_files];
+    [panel addArrangedSubview:Label(@"Diagnóstico", UIFontTextStyleTitle2)];
+    [panel addArrangedSubview:_hardware];
+    _storage = Label(@"Memoria virtual y escritura en el directorio temporal.");
+    [panel addArrangedSubview:_storage];
+    [panel addArrangedSubview:Button(@"Probar memoria y almacenamiento", self, @selector(testMemory))];
+    [panel addArrangedSubview:Button(@"Exportar registro", self, @selector(exportLog:))];
+
+    [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(thermalChanged)
+        name:NSProcessInfoThermalStateDidChangeNotification object:nil];
+    [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(audioInterrupted:)
+        name:AVAudioSessionInterruptionNotification object:nil];
+    [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(memoryWarning)
+        name:UIApplicationDidReceiveMemoryWarningNotification object:nil];
+}
+
+- (void)dealloc
+{
+    [_clock invalidate];
+    [NSNotificationCenter.defaultCenter removeObserver:self];
+}
+
+- (void)log:(NSString*)entry
+{
+    [_log appendFormat:@"%@ %@\n", NSDate.date, entry];
+    if (_log.length > 32768) [_log deleteCharactersInRange:NSMakeRange(0, _log.length - 32768)];
+    [_log writeToURL:_logURL atomically:YES encoding:NSUTF8StringEncoding error:nullptr];
+}
+
+- (void)setRenderingActive:(BOOL)active
+{
+    if (active)
+    {
+        if (!_clock)
+        {
+            _clock = [CADisplayLink displayLinkWithTarget:self selector:@selector(frame:)];
+            [self updateFrameLimit];
+            [_clock addToRunLoop:NSRunLoop.mainRunLoop forMode:NSRunLoopCommonModes];
+            _sampleStart = 0;
+            _frames = 0;
+            [self log:@"Escena activa"];
+        }
+        return;
+    }
+    if (!_clock) return;
+    [_clock invalidate];
+    _clock = nil;
+    try { if (_renderer) _renderer->Suspend(); }
+    catch (const std::exception& error) { [self graphicsError:@(error.what())]; }
+    [self stopAudio];
+    [self log:@"Escena inactiva"];
+}
+
+- (void)changeFPS:(UISegmentedControl*)control
+{
+    _targetFPS = control.selectedSegmentIndex == 0 ? 30 : 60;
+    [self updateFrameLimit];
+}
+
+- (void)updateFrameLimit
+{
+    NSProcessInfoThermalState thermal = NSProcessInfo.processInfo.thermalState;
+    _clock.preferredFramesPerSecond = thermal >= NSProcessInfoThermalStateSerious ? 30 : _targetFPS;
+}
+
+- (void)thermalChanged
+{
+    dispatch_async(dispatch_get_main_queue(), ^{
+        [self updateFrameLimit];
+        [self log:[NSString stringWithFormat:@"Estado térmico de iOS: %ld", (long)NSProcessInfo.processInfo.thermalState]];
+    });
+}
+
+- (void)memoryWarning
+{
+    _hardware.text = [NSString stringWithFormat:@"%@ · iOS %@\n%@", DeviceModel(),
+                      UIDevice.currentDevice.systemVersion, MemorySummary()];
+    [self log:[NSString stringWithFormat:@"Aviso de memoria · %@", MemorySummary()]];
+}
+
+- (void)graphicsError:(NSString*)reason
+{
+    _renderer.reset();
+    _failed = YES;
+    _graphics.text = [@"Error gráfico: " stringByAppendingString:reason];
+    [self log:_graphics.text];
+}
+
+- (void)frame:(CADisplayLink*)tick
+{
+    if (!_failed && _surface.window && CGRectGetWidth(_surface.bounds) > 0 && CGRectGetHeight(_surface.bounds) > 0)
+    {
+        auto* layer = (CAMetalLayer*)_surface.layer;
+        const CGFloat scale = _surface.window.traitCollection.displayScale;
+        const CGSize size = CGSizeMake(std::round(CGRectGetWidth(_surface.bounds) * scale),
+                                       std::round(CGRectGetHeight(_surface.bounds) * scale));
+        if (!CGSizeEqualToSize(layer.drawableSize, size))
+        {
+            layer.contentsScale = scale;
+            layer.drawableSize = size;
+        }
+        try
+        {
+            if (!_renderer)
+            {
+                NSURL* cache = [NSFileManager.defaultManager URLsForDirectory:NSCachesDirectory inDomains:NSUserDomainMask].firstObject;
+                _renderer = std::make_unique<ios_host::Triangle>((__bridge const void*)layer,
+                    NSBundle.mainBundle.resourceURL.fileSystemRepresentation, cache.fileSystemRepresentation);
+                [self log:[NSString stringWithFormat:@"MoltenVK inicializado · %@", @(_renderer->DeviceDescription().c_str())]];
+            }
+            if (_renderer->Draw(uint32_t(size.width), uint32_t(size.height)))
+            {
+                ++_frames;
+                if (!_firstFrame)
+                {
+                    _firstFrame = YES;
+                    [self log:@"Primera presentación Vulkan aceptada"];
+                }
+            }
+            if (_sampleStart == 0) _sampleStart = tick.timestamp;
+            if (tick.timestamp - _sampleStart >= 1)
+            {
+                _graphics.text = [NSString stringWithFormat:@"MoltenVK · %.1f FPS de presentación · límite %ld",
+                    _frames / (tick.timestamp - _sampleStart), (long)_clock.preferredFramesPerSecond];
+                _frames = 0;
+                _sampleStart = tick.timestamp;
+            }
+        }
+        catch (const std::exception& error) { [self graphicsError:@(error.what())]; }
+    }
+    GCExtendedGamepad* pad = GCController.controllers.firstObject.extendedGamepad;
+    NSString* input = pad ?
+        [NSString stringWithFormat:@"Mando · eje %.2f, %.2f · A %@",
+         pad.leftThumbstick.xAxis.value, pad.leftThumbstick.yAxis.value, pad.buttonA.pressed ? @"sí" : @"no"] :
+        @"Sin mando";
+    NSString* status = [NSString stringWithFormat:@"Toques simultáneos: %lu · %@",
+                        (unsigned long)_surface.touchCount, input];
+    if (![_input.text isEqualToString:status]) _input.text = status;
+}
+
+- (void)testAudio
+{
+    [self stopAudio];
+    NSError* error = nil;
+    AVAudioSession* session = AVAudioSession.sharedInstance;
+    if (![session setCategory:AVAudioSessionCategoryAmbient error:&error] || ![session setActive:YES error:&error])
+    {
+        [self log:@"AVAudioSession rechazó la prueba"];
+        [self message:@"Audio" text:@"iOS no activó la sesión de audio."];
+        return;
+    }
+    _engine = [AVAudioEngine new];
+    _tone = [AVAudioPlayerNode new];
+    [_engine attachNode:_tone];
+    AVAudioFormat* format = [[AVAudioFormat alloc] initStandardFormatWithSampleRate:48000 channels:1];
+    [_engine connect:_tone to:_engine.mainMixerNode format:format];
+    AVAudioPCMBuffer* tone = [[AVAudioPCMBuffer alloc] initWithPCMFormat:format frameCapacity:12000];
+    tone.frameLength = tone.frameCapacity;
+    for (AVAudioFrameCount i = 0; i < tone.frameLength; ++i)
+    {
+        const double envelope = std::sin(3.141592653589793 * i / (tone.frameLength - 1));
+        tone.floatChannelData[0][i] = float(0.15 * envelope * std::sin(2 * 3.141592653589793 * 440 * i / 48000));
+    }
+    if (![_engine startAndReturnError:&error])
+    {
+        [self stopAudio];
+        [self log:@"AVAudioEngine rechazó la prueba"];
+        [self message:@"Audio" text:@"No se pudo iniciar la salida de audio."];
+        return;
+    }
+    __weak DiagnosticController* weakSelf = self;
+    __weak AVAudioPlayerNode* playing = _tone;
+    [_tone scheduleBuffer:tone completionCallbackType:AVAudioPlayerNodeCompletionDataPlayedBack
+        completionHandler:^(AVAudioPlayerNodeCompletionCallbackType) {
+            dispatch_async(dispatch_get_main_queue(), ^{
+                DiagnosticController* controller = weakSelf;
+                if (controller && playing && controller->_tone == playing) [controller stopAudio];
+            });
+        }];
+    [_tone play];
+    [self log:@"Tono de diagnóstico enviado a AVAudioEngine"];
+}
+
+- (void)stopAudio
+{
+    if (!_engine) return;
+    [_tone stop];
+    [_engine stop];
+    _tone = nil;
+    _engine = nil;
+    [AVAudioSession.sharedInstance setActive:NO error:nullptr];
+}
+
+- (void)audioInterrupted:(NSNotification*)notification
+{
+    if ([notification.userInfo[AVAudioSessionInterruptionTypeKey] integerValue] == AVAudioSessionInterruptionTypeBegan)
+        dispatch_async(dispatch_get_main_queue(), ^{ [self stopAudio]; });
+}
+
+- (void)testMemory
+{
+    NSURL* temporary = NSFileManager.defaultManager.temporaryDirectory;
+    ios_host::AddressSpace space;
+    const auto error = space.Reserve(temporary.fileSystemRepresentation);
+    if (error)
+    {
+        _storage.text = [NSString stringWithFormat:@"No se pudo reservar la memoria virtual (%d).", error.value()];
+    }
+    else
+    {
+        auto* base = space.Base();
+        base[guest::kCachedBase] = 73;
+        const bool aliases = base[guest::kPhysicalBase] == 73 && base[guest::kApertureBase] == 73;
+        _storage.text = aliases ? @"Reserva virtual de 4 GiB, tres alias y archivo temporal verificados." :
+                                  @"La reserva existe, pero no comparten datos los tres alias.";
+    }
+    [self log:_storage.text];
+}
+
+- (void)chooseFolder
+{
+    UIAlertController* prompt = [UIAlertController alertControllerWithTitle:@"Verificar carpeta"
+        message:@"Puedes indicar el SHA-256 de referencia de default.xex." preferredStyle:UIAlertControllerStyleAlert];
+    [prompt addTextFieldWithConfigurationHandler:^(UITextField* field) {
+        field.placeholder = @"SHA-256 (opcional)";
+        field.autocorrectionType = UITextAutocorrectionTypeNo;
+        field.autocapitalizationType = UITextAutocapitalizationTypeNone;
+    }];
+    [prompt addAction:[UIAlertAction actionWithTitle:@"Cancelar" style:UIAlertActionStyleCancel handler:nil]];
+    __weak DiagnosticController* weakSelf = self;
+    __weak UIAlertController* weakPrompt = prompt;
+    [prompt addAction:[UIAlertAction actionWithTitle:@"Elegir carpeta" style:UIAlertActionStyleDefault handler:^(UIAlertAction*) {
+        NSString* sha = [weakPrompt.textFields.firstObject.text stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
+        NSCharacterSet* hex = [NSCharacterSet characterSetWithCharactersInString:@"0123456789abcdefABCDEF"];
+        if (sha.length && (sha.length != 64 || [sha rangeOfCharacterFromSet:hex.invertedSet].location != NSNotFound))
+        {
+            dispatch_async(dispatch_get_main_queue(), ^{
+                [weakSelf message:@"SHA-256 inválido" text:@"Introduce 64 caracteres hexadecimales."];
+            });
+            return;
+        }
+        DiagnosticController* owner = weakSelf;
+        if (!owner) return;
+        owner->_expectedHash = sha;
+        UIDocumentPickerViewController* picker = [[UIDocumentPickerViewController alloc]
+            initForOpeningContentTypes:@[UTTypeFolder] asCopy:NO];
+        picker.delegate = owner;
+        [owner presentViewController:picker animated:YES completion:nil];
+    }]];
+    [self presentViewController:prompt animated:YES completion:nil];
+}
+
+- (void)documentPicker:(UIDocumentPickerViewController*)picker didPickDocumentsAtURLs:(NSArray<NSURL*>*)urls
+{
+    NSURL* folder = urls.firstObject;
+    if (!folder) return;
+    _choose.enabled = NO;
+    _files.text = @"Leyendo los archivos…";
+    NSString* sha = _expectedHash;
+    _expectedHash = nil;
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
+        NSString* result = InspectGameFolder(folder, sha);
+        dispatch_async(dispatch_get_main_queue(), ^{
+            self->_files.text = result;
+            self->_choose.enabled = YES;
+            [self log:@"Comprobación de carpeta completada"];
+        });
+    });
+}
+
+- (void)documentPickerWasCancelled:(UIDocumentPickerViewController*)picker { _expectedHash = nil; }
+
+- (void)exportLog:(UIButton*)sender
+{
+    if (![_log writeToURL:_logURL atomically:YES encoding:NSUTF8StringEncoding error:nullptr])
+    {
+        [self message:@"Diagnóstico" text:@"No se pudo escribir el registro."];
+        return;
+    }
+    UIActivityViewController* share = [[UIActivityViewController alloc] initWithActivityItems:@[_logURL] applicationActivities:nil];
+    share.popoverPresentationController.sourceView = sender;
+    [self presentViewController:share animated:YES completion:nil];
+}
+
+- (void)message:(NSString*)title text:(NSString*)text
+{
+    UIAlertController* alert = [UIAlertController alertControllerWithTitle:title message:text preferredStyle:UIAlertControllerStyleAlert];
+    [alert addAction:[UIAlertAction actionWithTitle:@"Aceptar" style:UIAlertActionStyleDefault handler:nil]];
+    [self presentViewController:alert animated:YES completion:nil];
+}
+@end
+
+@interface DiagnosticScene : UIResponder <UIWindowSceneDelegate>
+@property(nonatomic, strong) UIWindow* window;
+@end
+
+@implementation DiagnosticScene {
+    DiagnosticController* _diagnostic;
+}
+- (void)scene:(UIScene*)scene willConnectToSession:(UISceneSession*)session options:(UISceneConnectionOptions*)options
+{
+    if (![scene isKindOfClass:UIWindowScene.class]) return;
+    self.window = [[UIWindow alloc] initWithWindowScene:(UIWindowScene*)scene];
+    _diagnostic = [DiagnosticController new];
+    self.window.rootViewController = [[UINavigationController alloc] initWithRootViewController:_diagnostic];
+    [self.window makeKeyAndVisible];
+}
+- (void)sceneDidBecomeActive:(UIScene*)scene { [_diagnostic setRenderingActive:YES]; }
+- (void)sceneWillResignActive:(UIScene*)scene { [_diagnostic setRenderingActive:NO]; }
+- (void)sceneDidDisconnect:(UIScene*)scene
+{
+    [_diagnostic setRenderingActive:NO];
+    self.window = nil;
+    _diagnostic = nil;
+}
+@end
+
+@interface DiagnosticApp : UIResponder <UIApplicationDelegate>
+@end
+@implementation DiagnosticApp
+@end
+
+int main(int argc, char* argv[])
+{
+    @autoreleasepool
+    {
+        return UIApplicationMain(argc, argv, nil, NSStringFromClass(DiagnosticApp.class));
+    }
+}
